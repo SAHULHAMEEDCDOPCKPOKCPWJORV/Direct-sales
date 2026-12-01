@@ -1,0 +1,18 @@
+export const IMPORT_COLUMNS = [
+  { header: "Company Name*", key: "company_name" },
+  { header: "Contact Person*", key: "contact_person" },
+  { header: "Contact Number*", key: "contact_number" },
+  { header: "Email*", key: "email" },
+  { header: "Company Address*", key: "company_address" },
+  { header: "PIN Code*", key: "pin_code" },
+  { header: "Company Type*", key: "company_type" },
+  { header: "Lead Source*", key: "lead_source" },
+  { header: "Project Type*", key: "project_type" },
+  { header: "Proposed Capacity", key: "proposed_capacity" },
+  { header: "Capacity Unit (kWp/MWp)", key: "capacity_unit" },
+  { header: "State", key: "state" },
+  { header: "District", key: "district" },
+  { header: "Lead Status", key: "lead_status" },
+  { header: "Handling Incharge Email", key: "handling_incharge_email" },
+  { header: "Remarks", key: "remarks" },
+] as const;
