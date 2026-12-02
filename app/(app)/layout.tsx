@@ -49,10 +49,10 @@ function SetupNotice() {
       <ul className="mt-4 space-y-1 font-mono text-sm text-slate-800">
         <li>NEXT_PUBLIC_SUPABASE_URL</li>
         <li>NEXT_PUBLIC_SUPABASE_ANON_KEY</li>
-        <li>SUPABASE_SERVICE_ROLE_KEY</li>
+        <li>APP_DB_SECRET (or SUPABASE_SERVICE_ROLE_KEY)</li>
         <li>AUTH_SECRET</li>
       </ul>
-      <p className="mt-4 text-sm text-slate-600">Then run <code className="font-mono">supabase/migrations/0001_init.sql</code> in the Supabase SQL editor.</p>
+      <p className="mt-4 text-sm text-slate-600">Then run the files in <code className="font-mono">supabase/migrations</code> in the Supabase SQL editor.</p>
     </div>
   );
 }

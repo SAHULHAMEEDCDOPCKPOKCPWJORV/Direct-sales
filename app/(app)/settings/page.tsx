@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/ui";
 import { isDemoAuth } from "@/lib/session";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { dbMode } from "@/lib/supabase";
 
 export default function Settings() {
   const demo = isDemoAuth();
@@ -15,7 +15,7 @@ export default function Settings() {
       <PageHeader title="Settings" subtitle="System configuration and security status." />
       <section className="card p-5">
         <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-navy-900">Security checklist</h2>
-        {row("Database connected", isSupabaseConfigured(), "Supabase URL and service-role key are set on the server.")}
+        {row("Database connected", dbMode() !== null, dbMode() === "service" ? "Connected with the Supabase service-role key (server only)." : "Connected with the anon key plus the server-only APP_DB_SECRET header required by the database policies.")}
         {row("Session signing secret", Boolean(process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32), "AUTH_SECRET is a long random value (32+ characters).")}
         {row("Real employee logins", !demo, demo
           ? "TEMPORARY DEMO LOGIN is ON: any email with password 123 can sign in. Before using real data: create each employee in Supabase Auth (Authentication > Users), add them in Employee Management, then set DEMO_AUTH=false and redeploy."

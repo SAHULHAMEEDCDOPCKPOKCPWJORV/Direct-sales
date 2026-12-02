@@ -41,16 +41,18 @@ Next.js 16 (App Router) · Tailwind CSS 4 · Supabase Postgres · Recharts · Ex
 ## Security model
 
 * All tables have Row Level Security enabled with **no** policies for browser roles. The browser never talks to the database.
-* The Next.js server uses the Supabase **service-role key** (server-only env var) inside server actions / route handlers, after checking the signed session cookie.
+* The Next.js server is the only database client, inside server actions / route handlers, after checking the signed session cookie. It connects in one of two ways:
+  * **Access gate (current deployment):** anon key + `x-app-secret` header from the server-only `APP_DB_SECRET`. Every table policy (`0002_app_access_gate.sql`) requires that header, so the public anon key alone can read or write nothing.
+  * **Service-role key:** set `SUPABASE_SERVICE_ROLE_KEY` and it is used instead.
 * Sessions are HMAC-signed, httpOnly cookies (`AUTH_SECRET`). `proxy.ts` blocks every page and API route without a valid session.
 * **Demo login must be switched off before real data**: create each employee in Supabase Auth (Authentication > Users), add the same email in Employee Management, set `DEMO_AUTH=false`, redeploy. Login then uses Supabase Auth and only Active employees can sign in.
 
 ## Setup
 
-1. **Database**: in Supabase, open SQL Editor, paste `supabase/migrations/0001_init.sql`, Run. (Creates tables, triggers, functions, RLS, 5 sample employees.)
+1. **Database**: in Supabase SQL Editor run `supabase/migrations/0001_init.sql`, then `0002_app_access_gate.sql` with `__APP_DB_SECRET__` replaced by your secret. (Tables, triggers, functions, RLS, 5 sample employees.)
 2. **Environment variables** (Vercel > Project > Settings > Environment Variables, or `.env.local` for local dev); see `.env.example`:
    * `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase > Project Settings > API)
-   * `SUPABASE_SERVICE_ROLE_KEY` (same page, *secret* / service_role key; never expose it)
+   * `APP_DB_SECRET` (same value as in 0002) **or** `SUPABASE_SERVICE_ROLE_KEY` (never expose either)
    * `AUTH_SECRET` (run `openssl rand -hex 32`)
    * `DEMO_AUTH` (`true` for the demo, `false` for production)
 3. **Deploy**: push this folder to a GitHub repo and import it in Vercel (framework auto-detected), or run `npx vercel --prod`.

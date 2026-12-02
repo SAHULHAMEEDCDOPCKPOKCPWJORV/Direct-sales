@@ -1,22 +1,21 @@
 -- =====================================================================
 -- SOLAR BUSINESS & PROJECT MANAGEMENT SYSTEM - initial schema
--- Access model: all tables have RLS enabled and NO policies for the
--- anon / authenticated roles. The Next.js server talks to the database
--- with the service-role key only (never shipped to the browser).
+-- Run 0001 then 0002 in the Supabase SQL editor on a fresh project.
+-- RLS is on for every table. Browser roles get nothing unless the request
+-- carries the server-only x-app-secret header (see 0002), or the server
+-- uses the service-role key.
 -- =====================================================================
-
+create schema if not exists private;
+grant usage on schema private to anon, authenticated, service_role;
 create extension if not exists pgcrypto;
-
--- ---------- Human-readable code generator (LD-2026-00001 etc.) ----------
 create table if not exists public.code_counters (
   prefix text not null,
   year   int  not null,
   value  int  not null default 0,
   primary key (prefix, year)
 );
-
-create or replace function public.next_code(p_prefix text)
-returns text language plpgsql as $$
+create or replace function private.next_code(p_prefix text)
+returns text language plpgsql security definer as $$
 declare
   v_year int := extract(year from now() at time zone 'Asia/Kolkata')::int;
   v_val  int;
@@ -26,12 +25,9 @@ begin
   returning value into v_val;
   return p_prefix || '-' || v_year || '-' || lpad(v_val::text, 5, '0');
 end $$;
-
 create or replace function public.touch_updated_at()
 returns trigger language plpgsql as $$
 begin new.updated_at := now(); return new; end $$;
-
--- ---------- Employees ----------
 create table if not exists public.employees (
   id           uuid primary key default gen_random_uuid(),
   emp_code     text unique,
@@ -47,20 +43,16 @@ create table if not exists public.employees (
   updated_at   timestamptz not null default now()
 );
 create or replace function public.employees_before_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  if new.emp_code is null then new.emp_code := public.next_code('EMP'); end if;
+  if new.emp_code is null then new.emp_code := private.next_code('EMP'); end if;
   new.email := lower(trim(new.email));
   return new;
 end $$;
-drop trigger if exists trg_employees_bi on public.employees;
 create trigger trg_employees_bi before insert on public.employees
   for each row execute function public.employees_before_insert();
-drop trigger if exists trg_employees_bu on public.employees;
 create trigger trg_employees_bu before update on public.employees
   for each row execute function public.touch_updated_at();
-
--- ---------- Customers ----------
 create table if not exists public.customers (
   id                          uuid primary key default gen_random_uuid(),
   customer_code               text unique,
@@ -82,28 +74,22 @@ create table if not exists public.customers (
   created_by                  text,
   created_at                  timestamptz not null default now(),
   updated_at                  timestamptz not null default now(),
-  -- normalised key used to stop duplicate customers: company name (letters/digits only) + PIN
   dedupe_key text generated always as (
     lower(regexp_replace(company_name, '[^a-zA-Z0-9]', '', 'g')) || '|' || coalesce(billing_pin_code, '')
   ) stored
 );
 create unique index if not exists customers_dedupe_key_uq on public.customers(dedupe_key);
 create index if not exists customers_email_idx on public.customers(lower(email));
-
 create or replace function public.customers_before_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  if new.customer_code is null then new.customer_code := public.next_code('CUS'); end if;
+  if new.customer_code is null then new.customer_code := private.next_code('CUS'); end if;
   return new;
 end $$;
-drop trigger if exists trg_customers_bi on public.customers;
 create trigger trg_customers_bi before insert on public.customers
   for each row execute function public.customers_before_insert();
-drop trigger if exists trg_customers_bu on public.customers;
 create trigger trg_customers_bu before update on public.customers
   for each row execute function public.touch_updated_at();
-
--- ---------- Leads ----------
 create table if not exists public.leads (
   id                   uuid primary key default gen_random_uuid(),
   lead_code            text unique,
@@ -137,12 +123,8 @@ create table if not exists public.leads (
 create index if not exists leads_status_idx   on public.leads(lead_status) where not is_archived;
 create index if not exists leads_created_idx  on public.leads(created_at desc);
 create index if not exists leads_incharge_idx on public.leads(handling_incharge_id);
-
-alter table public.customers drop constraint if exists customers_source_lead_fk;
 alter table public.customers add constraint customers_source_lead_fk
   foreign key (source_lead_id) references public.leads(id) on delete set null;
-
--- ---------- Opportunities (one per lead, created automatically) ----------
 create table if not exists public.opportunities (
   id                uuid primary key default gen_random_uuid(),
   opportunity_code  text unique,
@@ -169,11 +151,8 @@ create table if not exists public.opportunities (
   updated_at        timestamptz not null default now()
 );
 create index if not exists opportunities_class_idx on public.opportunities(classification);
-drop trigger if exists trg_opportunities_bu on public.opportunities;
 create trigger trg_opportunities_bu before update on public.opportunities
   for each row execute function public.touch_updated_at();
-
--- ---------- Lead follow-ups & activity history ----------
 create table if not exists public.lead_follow_ups (
   id                  uuid primary key default gen_random_uuid(),
   lead_id             uuid not null references public.leads(id) on delete cascade,
@@ -186,7 +165,6 @@ create table if not exists public.lead_follow_ups (
   created_at          timestamptz not null default now()
 );
 create index if not exists follow_ups_lead_idx on public.lead_follow_ups(lead_id, created_at desc);
-
 create table if not exists public.activity_log (
   id            uuid primary key default gen_random_uuid(),
   lead_id       uuid references public.leads(id) on delete cascade,
@@ -200,33 +178,26 @@ create table if not exists public.activity_log (
 );
 create index if not exists activity_lead_idx on public.activity_log(lead_id, created_at desc);
 create index if not exists activity_customer_idx on public.activity_log(customer_id, created_at desc);
-
--- Lead triggers: code, opportunity record, history
 create or replace function public.leads_before_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  if new.lead_code is null then new.lead_code := public.next_code('LD'); end if;
+  if new.lead_code is null then new.lead_code := private.next_code('LD'); end if;
   new.email := lower(trim(new.email));
   return new;
 end $$;
-
 create or replace function public.leads_after_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  -- Every new lead gets its initial business opportunity record.
-  -- It is NOT an approved EPC / IPP project at this stage.
   insert into public.opportunities(opportunity_code, lead_id, title, classification, stage,
                                    project_type, proposed_capacity, capacity_unit, created_by)
-  values (public.next_code('OPP'), new.id,
+  values (private.next_code('OPP'), new.id,
           new.company_name || ' - ' || new.project_type,
           'INITIAL LEAD / PROJECT OPPORTUNITY', new.lead_status,
           new.project_type, new.proposed_capacity, new.capacity_unit, new.created_by);
-
   insert into public.activity_log(lead_id, activity_type, description, new_value, created_by)
   values (new.id, 'Lead Created', 'Lead ' || new.lead_code || ' registered', new.lead_status, new.created_by);
   return new;
 end $$;
-
 create or replace function public.leads_before_update()
 returns trigger language plpgsql as $$
 begin
@@ -234,11 +205,9 @@ begin
   new.email := lower(trim(new.email));
   return new;
 end $$;
-
 create or replace function public.leads_after_update()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  -- keep the opportunity in step with the lead (classification is changed only by conversion/approval)
   update public.opportunities
      set stage = new.lead_status,
          project_type = new.project_type,
@@ -256,17 +225,10 @@ begin
    where lead_id = new.id;
   return new;
 end $$;
-
-drop trigger if exists trg_leads_bi on public.leads;
 create trigger trg_leads_bi before insert on public.leads for each row execute function public.leads_before_insert();
-drop trigger if exists trg_leads_ai on public.leads;
 create trigger trg_leads_ai after insert on public.leads for each row execute function public.leads_after_insert();
-drop trigger if exists trg_leads_bu on public.leads;
 create trigger trg_leads_bu before update on public.leads for each row execute function public.leads_before_update();
-drop trigger if exists trg_leads_au on public.leads;
 create trigger trg_leads_au after update on public.leads for each row execute function public.leads_after_update();
-
--- ---------- Lead -> Customer conversion (idempotent, no duplicates) ----------
 create or replace function public.convert_lead(
   p_lead_id uuid,
   p_user text,
@@ -284,21 +246,15 @@ begin
   if not found then raise exception 'Lead not found'; end if;
   if v_lead.is_archived then raise exception 'Archived leads cannot be converted'; end if;
   if v_lead.lead_status = 'Lost' then raise exception 'Lost leads cannot be converted. Re-open the lead first.'; end if;
-
-  -- Already converted: return the existing customer (idempotent)
   if v_lead.customer_id is not null then
     return jsonb_build_object('customer_id', v_lead.customer_id, 'created', false, 'already_converted', true);
   end if;
-
   v_key := lower(regexp_replace(v_lead.company_name, '[^a-zA-Z0-9]', '', 'g')) || '|' || v_lead.pin_code;
-  -- serialise concurrent conversions of the same company
   perform pg_advisory_xact_lock(hashtext(v_key));
-
   select id into v_customer from public.customers
    where dedupe_key = v_key
       or (email is not null and lower(email) = lower(v_lead.email))
    order by created_at limit 1;
-
   if v_customer is null then
     insert into public.customers(company_name, contact_person, contact_number, email,
         billing_address, billing_pin_code, site_address, site_pin_code, state, district,
@@ -317,23 +273,17 @@ begin
     insert into public.activity_log(customer_id, lead_id, activity_type, description, created_by)
     values (v_customer, v_lead.id, 'Lead Linked', 'Lead ' || v_lead.lead_code || ' linked to existing customer', p_user);
   end if;
-
   update public.leads
      set customer_id = v_customer, lead_status = 'Converted', converted_at = now()
    where id = v_lead.id;
-
   update public.opportunities
      set customer_id = v_customer,
          classification = 'CONVERTED - AWAITING PROJECT APPROVAL'
    where lead_id = v_lead.id;
-
   insert into public.activity_log(lead_id, customer_id, activity_type, description, old_value, new_value, created_by)
   values (v_lead.id, v_customer, 'Lead Converted', 'Lead converted to customer', v_lead.lead_status, 'Converted', p_user);
-
   return jsonb_build_object('customer_id', v_customer, 'created', v_created, 'already_converted', false);
 end $$;
-
--- ---------- Channel partners ----------
 create table if not exists public.channel_partners (
   id                    uuid primary key default gen_random_uuid(),
   partner_code          text unique,
@@ -355,23 +305,17 @@ create table if not exists public.channel_partners (
   updated_at            timestamptz not null default now()
 );
 create or replace function public.partners_before_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  if new.partner_code is null then new.partner_code := public.next_code('CP'); end if;
+  if new.partner_code is null then new.partner_code := private.next_code('CP'); end if;
   return new;
 end $$;
-drop trigger if exists trg_partners_bi on public.channel_partners;
 create trigger trg_partners_bi before insert on public.channel_partners
   for each row execute function public.partners_before_insert();
-drop trigger if exists trg_partners_bu on public.channel_partners;
 create trigger trg_partners_bu before update on public.channel_partners
   for each row execute function public.touch_updated_at();
-
-alter table public.leads drop constraint if exists leads_channel_partner_fk;
 alter table public.leads add constraint leads_channel_partner_fk
   foreign key (channel_partner_id) references public.channel_partners(id) on delete set null;
-
--- ---------- Generic records for modules whose detailed spec is pending ----------
 create table if not exists public.module_records (
   id              uuid primary key default gen_random_uuid(),
   module          text not null,
@@ -388,19 +332,15 @@ create table if not exists public.module_records (
 );
 create index if not exists module_records_module_idx on public.module_records(module, created_at desc);
 create or replace function public.module_records_before_insert()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer as $$
 begin
-  if new.record_code is null then new.record_code := public.next_code(upper(left(new.module, 3))); end if;
+  if new.record_code is null then new.record_code := private.next_code(upper(left(new.module, 3))); end if;
   return new;
 end $$;
-drop trigger if exists trg_module_records_bi on public.module_records;
 create trigger trg_module_records_bi before insert on public.module_records
   for each row execute function public.module_records_before_insert();
-drop trigger if exists trg_module_records_bu on public.module_records;
 create trigger trg_module_records_bu before update on public.module_records
   for each row execute function public.touch_updated_at();
-
--- ---------- Row Level Security: server (service role) only ----------
 alter table public.code_counters    enable row level security;
 alter table public.employees        enable row level security;
 alter table public.customers        enable row level security;
@@ -410,25 +350,7 @@ alter table public.lead_follow_ups  enable row level security;
 alter table public.activity_log     enable row level security;
 alter table public.channel_partners enable row level security;
 alter table public.module_records   enable row level security;
-
--- functions: not callable by browser roles
-do $$
-declare f text;
-begin
-  foreach f in array array[
-    'public.next_code(text)',
-    'public.convert_lead(uuid,text,text,text,text)'
-  ] loop
-    execute format('revoke execute on function %s from public', f);
-    if exists (select 1 from pg_roles where rolname = 'anon') then
-      execute format('revoke execute on function %s from anon, authenticated', f);
-      execute format('grant execute on function %s to service_role', f);
-    end if;
-  end loop;
-end $$;
-
--- Pin search_path on all functions
-alter function public.next_code(text)                    set search_path = public, pg_temp;
+alter function private.next_code(text)                    set search_path = public, pg_temp;
 alter function public.touch_updated_at()                 set search_path = public, pg_temp;
 alter function public.employees_before_insert()          set search_path = public, pg_temp;
 alter function public.customers_before_insert()          set search_path = public, pg_temp;
@@ -439,8 +361,6 @@ alter function public.leads_after_update()               set search_path = publi
 alter function public.convert_lead(uuid,text,text,text,text) set search_path = public, pg_temp;
 alter function public.partners_before_insert()           set search_path = public, pg_temp;
 alter function public.module_records_before_insert()     set search_path = public, pg_temp;
-
--- ---------- Seed employees (edit in Employee Management) ----------
 insert into public.employees(full_name, email, phone, department, designation, role) values
   ('Arun Kumar',      'arun.kumar@example.com',   '9840000001', 'Sales',       'Sales Manager',        'Manager'),
   ('Priya Raman',     'priya.raman@example.com',  '9840000002', 'Sales',       'Senior Sales Engineer','Employee'),
