@@ -3,16 +3,16 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, ArrowRightLeft, Eye, MessageSquarePlus, MoreVertical, Pencil, RefreshCw, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, Eye, MessageSquarePlus, MoreVertical, Pencil, RefreshCw, Trash2, XCircle } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toaster";
 import { CUSTOMER_CATEGORIES, FOLLOW_UP_MODES, LEAD_STATUSES } from "@/lib/constants";
-import { addFollowUp, convertLead, markLost, setArchived, updateStatus, type ActionResult } from "@/app/(app)/leads/actions";
+import { addFollowUp, convertLead, deleteLead, markLost, setArchived, updateStatus, type ActionResult } from "@/app/(app)/leads/actions";
 
 type Lead = { id: string; lead_code: string; company_name: string; lead_status: string; is_archived: boolean; customer_id: string | null; company_address: string; pin_code: string };
-type Dialog = null | "status" | "followup" | "convert" | "lost";
+type Dialog = null | "status" | "followup" | "convert" | "lost" | "delete";
 
-export function LeadActions({ lead, variant = "menu" }: { lead: Lead; variant?: "menu" | "buttons" }) {
+export function LeadActions({ lead, variant = "menu", afterDelete }: { lead: Lead; variant?: "menu" | "buttons"; afterDelete?: string }) {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pending, start] = useTransition();
@@ -39,13 +39,18 @@ export function LeadActions({ lead, variant = "menu" }: { lead: Lead; variant?: 
     lead.is_archived
       ? { key: "restore", label: "Restore", icon: <ArchiveRestore size={15} />, onClick: () => run(() => setArchived(lead.id, false)) }
       : { key: "archive", label: "Archive", icon: <Archive size={15} />, onClick: () => run(() => setArchived(lead.id, true)), danger: true },
+    { key: "delete", label: "Delete", icon: <Trash2 size={15} />, onClick: () => setDialog("delete"), hidden: !!lead.customer_id, danger: true },
   ];
   const visible = items.filter((i) => !i.hidden);
 
   return (
     <div className="relative inline-block text-left">
       {variant === "menu" ? (
-        <>
+        <div className="flex items-center justify-end gap-1">
+          <Link href={`/leads/${lead.id}/edit`} title="Edit lead" aria-label={`Edit ${lead.lead_code}`} className="rounded-md p-1.5 text-blue-600 hover:bg-blue-50"><Pencil size={16} /></Link>
+          {!lead.customer_id && (
+            <button onClick={() => setDialog("delete")} title="Delete lead" aria-label={`Delete ${lead.lead_code}`} disabled={pending} className="rounded-md p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
+          )}
           <button onClick={() => setOpen((o) => !o)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label={`Actions for ${lead.lead_code}`} disabled={pending}>
             <MoreVertical size={16} />
           </button>
@@ -61,7 +66,7 @@ export function LeadActions({ lead, variant = "menu" }: { lead: Lead; variant?: 
               </div>
             </>
           )}
-        </>
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {visible.map((i) => i.href ? (
@@ -114,6 +119,21 @@ export function LeadActions({ lead, variant = "menu" }: { lead: Lead; variant?: 
             <div><label className="label">Site PIN code</label><input name="site_pin_code" inputMode="numeric" maxLength={6} className="input" placeholder={lead.pin_code} /></div>
             <Footer pending={pending} onCancel={() => setDialog(null)} label="Convert" />
           </form>
+        </Modal>
+      )}
+
+      {dialog === "delete" && (
+        <Modal title={`Delete lead ${lead.lead_code}?`} onClose={() => setDialog(null)}>
+          <p className="text-sm text-slate-600">
+            This permanently removes <b>{lead.company_name}</b> ({lead.lead_code}) with its follow-ups, history and opportunity record. It cannot be undone. To keep the record but hide it, use <b>Archive</b> instead.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <button type="button" onClick={() => setDialog(null)} className="btn-secondary">Cancel</button>
+            <button type="button" disabled={pending} className="btn-danger"
+              onClick={() => run(() => deleteLead(lead.id), () => { if (afterDelete) router.push(afterDelete); })}>
+              <Trash2 size={15} />{pending ? "Deleting..." : "Delete permanently"}
+            </button>
+          </div>
         </Modal>
       )}
 

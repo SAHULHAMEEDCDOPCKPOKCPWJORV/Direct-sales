@@ -26,7 +26,7 @@ export default async function LeadView({ params }: { params: Promise<{ id: strin
         <StatusBadge status={lead.lead_status} />
         {lead.is_archived && <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-xs text-white">Archived</span>}
       </PageHeader>
-      <div className="card p-4"><LeadActions lead={lead} variant="buttons" /></div>
+      <div className="card p-4"><LeadActions lead={lead} variant="buttons" afterDelete="/leads" /></div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="card p-5 lg:col-span-2">

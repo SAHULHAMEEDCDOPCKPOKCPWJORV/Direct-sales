@@ -131,3 +131,17 @@ export async function setArchived(id: string, archived: boolean): Promise<Action
   refresh(id);
   return { ok: true, message: archived ? "Lead archived." : "Lead restored." };
 }
+
+export async function deleteLead(id: string): Promise<ActionResult> {
+  await requireSession();
+  if (!isUuid(id)) return { ok: false, message: "Invalid lead." };
+  const { data: lead } = await db().from("leads").select("lead_code,customer_id,lead_status").eq("id", id).maybeSingle();
+  if (!lead) return { ok: false, message: "Lead not found." };
+  if (lead.customer_id || lead.lead_status === "Converted")
+    return { ok: false, message: "A converted lead is linked to a customer and cannot be deleted. Archive it instead." };
+  // follow-ups, history and the opportunity record are removed with it (ON DELETE CASCADE)
+  const { error } = await db().from("leads").delete().eq("id", id);
+  if (error) return { ok: false, message: `Could not delete the lead: ${error.message}` };
+  refresh();
+  return { ok: true, message: `Lead ${lead.lead_code} deleted.` };
+}
