@@ -1,53 +1,67 @@
-export type NavItem = { label: string; href: string; icon: string };
-export type NavGroup = { label: string; items: NavItem[] };
+import type { ModuleName } from "./swelect-types";
 
-// 22 modules, grouped into expandable sections
+export type NavItem = {
+  label: string;
+  href: string;
+  icon: string;
+  module: ModuleName;
+};
+
+export type NavGroup = {
+  label: string;
+  items: NavItem[];
+};
+
 export const NAV: NavGroup[] = [
-  { label: "Overview", items: [{ label: "Dashboard", href: "/dashboard", icon: "LayoutDashboard" }] },
+  {
+    label: "Overview",
+    items: [
+      { label: "Home Dashboard", href: "/dashboard", icon: "LayoutDashboard", module: "dashboard" },
+    ],
+  },
   {
     label: "Sales & CRM",
     items: [
-      { label: "Lead Management", href: "/leads", icon: "UserPlus" },
-      { label: "Customer Management", href: "/customers", icon: "Building2" },
-      { label: "Channel Partner Management", href: "/channel-partners", icon: "Handshake" },
-      { label: "Channel Sales", href: "/m/channel-sales", icon: "Network" },
-      { label: "Sales Pipeline", href: "/sales-pipeline", icon: "Filter" },
-      { label: "Proposal & Quotation", href: "/m/proposals", icon: "FileText" },
+      { label: "Leads", href: "/leads", icon: "UserPlus", module: "leads" },
+      { label: "Accounts", href: "/customers", icon: "Building2", module: "accounts" },
+      { label: "Contacts", href: "/contacts", icon: "Contact2", module: "contacts" },
+      { label: "Calls & Activities", href: "/calls", icon: "PhoneCall", module: "calls" },
+      { label: "Deals (Kanban)", href: "/deals", icon: "Briefcase", module: "deals" },
+      { label: "Channel Partners", href: "/channel-partners", icon: "Handshake", module: "channel_partners" },
     ],
   },
   {
-    label: "Project Development",
+    label: "Engineering & Pre-Sales",
     items: [
-      { label: "Project Development", href: "/m/project-development", icon: "Lightbulb" },
-      { label: "Technical Feasibility", href: "/m/technical-feasibility", icon: "ClipboardCheck" },
-      { label: "Financial Analysis", href: "/m/financial-analysis", icon: "IndianRupee" },
-      { label: "Land & Approvals", href: "/m/land-approvals", icon: "Map" },
+      { label: "Site Survey", href: "/site-surveys", icon: "Compass", module: "site_surveys" },
+      { label: "Design & BOM", href: "/boms", icon: "ClipboardCheck", module: "boms" },
+      { label: "Quotations", href: "/quotations", icon: "FileSpreadsheet", module: "quotations" },
+      { label: "Orders", href: "/orders", icon: "ShoppingBag", module: "orders" },
     ],
   },
   {
-    label: "Projects",
+    label: "Projects & Delivery",
     items: [
-      { label: "Solar EPC Projects", href: "/projects/epc", icon: "Sun" },
-      { label: "IPP Projects", href: "/projects/ipp", icon: "Factory" },
+      { label: "Projects", href: "/projects", icon: "FolderKanban", module: "projects" },
+      { label: "Milestones", href: "/milestones", icon: "Flag", module: "milestones" },
+      { label: "Solar EPC Projects", href: "/projects/epc", icon: "Sun", module: "projects" },
+      { label: "IPP Projects", href: "/projects/ipp", icon: "Factory", module: "projects" },
     ],
   },
   {
-    label: "Execution",
+    label: "Finance & Collections",
     items: [
-      { label: "Engineering", href: "/m/engineering", icon: "DraftingCompass" },
-      { label: "Procurement", href: "/m/procurement", icon: "ShoppingCart" },
-      { label: "Site Execution", href: "/m/site-execution", icon: "HardHat" },
-      { label: "Transmission & Grid Connectivity", href: "/m/grid-connectivity", icon: "Zap" },
-      { label: "CEIG & Statutory Approvals", href: "/m/ceig-approvals", icon: "ShieldCheck" },
-      { label: "Commissioning", href: "/m/commissioning", icon: "PlugZap" },
+      { label: "Invoices", href: "/invoices", icon: "Receipt", module: "invoices" },
+      { label: "Collections", href: "/collections", icon: "Wallet", module: "collections" },
     ],
   },
   {
     label: "Insights & Admin",
     items: [
-      { label: "Reports & Analytics", href: "/reports", icon: "BarChart3" },
-      { label: "Employee Management", href: "/employees", icon: "Users" },
-      { label: "Settings", href: "/settings", icon: "Settings" },
+      { label: "Reports & Analytics", href: "/reports", icon: "BarChart3", module: "reports" },
+      { label: "Notifications", href: "/notifications", icon: "Bell", module: "notifications" },
+      { label: "User Management", href: "/employees", icon: "Users", module: "users" },
+      { label: "Settings", href: "/settings", icon: "Settings", module: "settings" },
     ],
   },
 ];

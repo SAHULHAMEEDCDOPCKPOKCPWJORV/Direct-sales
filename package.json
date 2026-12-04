@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "tsc --noEmit"
   },
@@ -28,5 +28,8 @@
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "magic-string": "0.30.17"
   }
 }

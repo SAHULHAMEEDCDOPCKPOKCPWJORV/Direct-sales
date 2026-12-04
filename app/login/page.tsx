@@ -1,51 +1,100 @@
-import { LoginForm } from "./LoginForm";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { isDemoAuth } from "@/lib/session";
+import { readDemoStore } from "@/lib/swelect-store";
+import { LoginForm } from "./LoginForm";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const { next = "/dashboard" } = await searchParams;
   const demo = isDemoAuth();
-  return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <section
-        className="relative hidden flex-col justify-between bg-navy-950 bg-cover bg-center p-12 text-white lg:flex"
-        style={{ backgroundImage: "url(/solar-panels.svg)" }}
-      >
-        <div className="flex items-center gap-3">
-          <Logo className="h-12 w-12" />
-          <div>
-            <p className="text-lg font-bold tracking-wide">SOLAR BUSINESS</p>
-            <p className="text-xs uppercase tracking-[0.25em] text-blue-200">&amp; Project Management System</p>
-          </div>
-        </div>
-        <div className="max-w-md">
-          <h1 className="text-4xl font-bold leading-tight">From first lead to commissioning, in one place.</h1>
-          <p className="mt-4 text-blue-100">
-            Lead management, customers, channel partners, project development, EPC execution, IPP projects and statutory approvals for industrial and commercial solar.
-          </p>
-        </div>
-        <p className="text-xs text-blue-200">Solar EPC · IPP · Channel Sales</p>
-      </section>
+  const demoAccounts = demo
+    ? readDemoStore()
+        .employees.filter((e) => e.status === "Active")
+        .map((e) => ({
+          id: e.id,
+          full_name: e.full_name,
+          email: e.email,
+          role_name: e.role_name,
+        }))
+    : [];
 
-      <section className="flex items-center justify-center bg-white p-6 sm:p-12">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <Logo className="h-10 w-10" />
-            <p className="font-bold text-navy-900">Solar Business &amp; Project Management</p>
-          </div>
-          <h2 className="text-2xl font-bold text-navy-900">Sign in</h2>
-          <p className="mt-1 text-sm text-slate-500">Use your company email to continue.</p>
-          {demo && (
-            <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-              <p className="font-semibold">Temporary demo login is ON</p>
-              <p className="mt-1">
-                Any valid email with password <code className="rounded bg-amber-100 px-1 font-mono">123</code>. For demonstration only. Turn this off (DEMO_AUTH=false) before entering real company data.
+  return (
+    <main className="flex min-h-screen flex-col lg:flex-row">
+      {/* Left Brand Panel */}
+      <div className="flex flex-col justify-between bg-navy-950 p-8 text-white lg:w-[45%] lg:p-14">
+        <div>
+          <div className="flex items-center gap-3">
+            <Logo className="h-11 w-11" />
+            <div>
+              <p className="text-xl font-bold tracking-tight">SWELECT CRM</p>
+              <p className="text-xs uppercase tracking-widest text-amber-300">
+                SWELECT Energy Systems Limited
               </p>
             </div>
-          )}
-          <LoginForm next={next ?? ""} />
+          </div>
+
+          <div className="mt-12 max-w-lg">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/30 bg-blue-500/15 px-3 py-1 text-xs font-medium text-blue-200">
+              <ShieldCheck size={14} /> Direct Sales &amp; EPC Lifecycle Platform
+            </span>
+            <h1 className="mt-4 text-3xl font-bold leading-tight lg:text-4xl">
+              End-to-End Solar Sales, Site Survey, Design &amp; Project Control
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-slate-300">
+              Replicating SWELECT Direct Sales SOP — from Lead Capture, Site Survey
+              Vetting, Design &amp; BOM Revisions, Quotations, and Orders to EPC/IPP
+              Project Milestones, Invoicing, and Collections.
+            </p>
+            <div className="mt-8 grid grid-cols-1 gap-2.5 text-xs text-slate-200 sm:grid-cols-2">
+              {[
+                "12-Stage Visual Deal Kanban",
+                "Site Survey & SSR Vetting SOP",
+                "Multi-Revision BOM & Quotations",
+                "Project Templates & Milestones",
+                "13 RBAC Roles & Audit Logs",
+                "SAP Reference & Excel/PDF Ready",
+              ].map((feat) => (
+                <div
+                  key={feat}
+                  className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                >
+                  <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
+                  <span>{feat}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-      </section>
+
+        <div className="mt-10 flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-400">
+          <span>SWELECT House, Mylapore, Chennai</span>
+          <span>Enterprise CRM</span>
+        </div>
+      </div>
+
+      {/* Right Sign-in Panel */}
+      <div className="flex flex-1 items-center justify-center bg-[#f4f6f9] p-6 lg:p-12">
+        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-navy-900">Sign in to SWELECT CRM</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Enter your corporate email and password to continue
+              </p>
+            </div>
+            {demo && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                Demo Mode
+              </span>
+            )}
+          </div>
+          <LoginForm next={next} demoAuth={demo} demoAccounts={demoAccounts} />
+        </div>
+      </div>
     </main>
   );
 }

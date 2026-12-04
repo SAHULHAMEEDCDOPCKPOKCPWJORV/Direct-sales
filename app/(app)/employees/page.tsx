@@ -1,36 +1,154 @@
-import { DbError, PageHeader } from "@/components/ui";
-import { db } from "@/lib/supabase";
-import { toggleEmployee } from "./actions";
-import { AddEmployee } from "./AddEmployee";
+"use client";
 
-export default async function Employees() {
-  const { data, error } = await db().from("employees").select("*, leads:leads!leads_handling_incharge_id_fkey(count)").order("full_name");
-  if (error) return <DbError message={error.message} />;
+import React, { useState } from "react";
+import { Edit3, Plus, ShieldCheck } from "lucide-react";
+import { useSwelect } from "@/components/SwelectContext";
+import {
+  CrmBadge,
+  CrmDataTable,
+  CrmField,
+  CrmModal,
+  CrmPageHeader,
+  crmInputCls,
+  type DataColumn,
+} from "@/components/SwelectUi";
+import { ROLES, ROLE_PERMISSIONS } from "@/lib/rbac";
+import type { CrmUser, ModuleName, RoleCode } from "@/lib/swelect-types";
+
+export default function EmployeesPage() {
+  const { data, can, refresh, notifyToast } = useSwelect();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<CrmUser | null>(null);
+  const [form, setForm] = useState<{
+    full_name: string;
+    email: string;
+    phone: string;
+    role_code: RoleCode;
+    department: string;
+    designation: string;
+    region: string;
+    status: "Active" | "Inactive";
+  }>({
+    full_name: "",
+    email: "",
+    phone: "",
+    role_code: "SALES_EXECUTIVE",
+    department: "Direct Sales",
+    designation: "Sales Executive",
+    region: "South - Tamil Nadu",
+    status: "Active",
+  });
+  const [saving, setSaving] = useState(false);
+  const [matrixRole, setMatrixRole] = useState<RoleCode>("SALES_EXECUTIVE");
+
+  if (!data) return null;
+
+  function openNew() {
+    setEditing(null);
+    setForm({ full_name: "", email: "", phone: "", role_code: "SALES_EXECUTIVE", department: "Direct Sales", designation: "Sales Executive", region: "South - Tamil Nadu", status: "Active" });
+    setModalOpen(true);
+  }
+
+  function openEdit(u: CrmUser) {
+    setEditing(u);
+    setForm({ full_name: u.full_name, email: u.email, phone: u.phone, role_code: u.role_code, department: u.department, designation: u.designation, region: u.region, status: u.status });
+    setModalOpen(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch(editing ? `/api/users/${editing.id}` : "/api/users", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed");
+      notifyToast("success", `Saved employee ${json.user.full_name}`);
+      setModalOpen(false);
+      await refresh();
+    } catch (err) {
+      notifyToast("error", err instanceof Error ? err.message : "Failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const columns: DataColumn<CrmUser>[] = [
+    { key: "code", label: "Emp ID", sortValue: (r) => r.emp_code, exportValue: (r) => r.emp_code, render: (r) => <span className="font-mono text-xs font-bold text-blue-700">{r.emp_code}</span> },
+    { key: "name", label: "Employee", sortValue: (r) => r.full_name, exportValue: (r) => `${r.full_name} (${r.email})`, render: (r) => <div><div className="font-semibold text-slate-900">{r.full_name}</div><div className="text-xs text-slate-500">{r.email} · {r.phone}</div></div> },
+    { key: "role", label: "RBAC Role", sortValue: (r) => r.role_name, exportValue: (r) => r.role_name, render: (r) => <CrmBadge status={r.role_name} /> },
+    { key: "dept", label: "Department & Region", exportValue: (r) => `${r.department} - ${r.region}`, render: (r) => <div className="text-xs"><div className="font-medium">{r.department}</div><div className="text-slate-400">{r.region}</div></div> },
+    { key: "status", label: "Status", exportValue: (r) => r.status, render: (r) => <CrmBadge status={r.status} /> },
+    { key: "actions", label: "Edit", render: (r) => can("users", "edit") && <button type="button" onClick={() => openEdit(r)} className="rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-700"><Edit3 className="h-3.5 w-3.5" /></button> },
+  ];
+
+  const modulesList: ModuleName[] = [
+    "dashboard", "leads", "accounts", "contacts", "channel_partners", "calls", "deals",
+    "site_surveys", "boms", "quotations", "orders", "projects", "milestones",
+    "invoices", "collections", "reports", "notifications", "users", "settings",
+  ];
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Employee Management" subtitle="Employees appear in the Handling Incharge and owner dropdowns. With real logins enabled, only Active employees can sign in.">
-        <AddEmployee />
-      </PageHeader>
-      <section className="card overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200">
-          <thead className="bg-slate-50"><tr>{["Emp ID", "Name", "Email", "Phone", "Department", "Designation", "Role", "Leads Handled", "Status", ""].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {data.map((e) => (
-              <tr key={e.id}>
-                <td className="td font-mono text-xs">{e.emp_code}</td><td className="td font-medium">{e.full_name}</td><td className="td">{e.email}</td>
-                <td className="td">{e.phone}</td><td className="td">{e.department}</td><td className="td">{e.designation}</td><td className="td">{e.role}</td>
-                <td className="td text-center">{(e.leads as { count: number }[])?.[0]?.count ?? 0}</td>
-                <td className="td"><span className={`rounded-full px-2 py-0.5 text-xs ${e.status === "Active" ? "bg-green-100 text-green-800" : "bg-slate-200 text-slate-600"}`}>{e.status}</span></td>
-                <td className="td text-right">
-                  <form action={toggleEmployee.bind(null, e.id, e.status !== "Active")}>
-                    <button className="text-xs font-medium text-blue-700 hover:underline">{e.status === "Active" ? "Deactivate" : "Activate"}</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <CrmPageHeader
+        title="User Management & RBAC (13 SWELECT Roles)"
+        subtitle="Manage employees, assign enterprise roles & inspect backend-enforced permissions"
+        actions={can("users", "create") && <button type="button" onClick={openNew} className="btn-primary text-xs"><Plus className="h-4 w-4" />Add Employee</button>}
+      />
+
+      <CrmDataTable
+        rows={data.employees}
+        columns={columns}
+        searchPlaceholder="Search employee name, ID, email, role, department..."
+        searchFilter={(r, q) => r.full_name.toLowerCase().includes(q) || r.emp_code.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.role_name.toLowerCase().includes(q)}
+        exportTitle="SWELECT CRM - Employees"
+        exportFilename="swelect-employees"
+      />
+
+      <div className="card p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-blue-700" />
+            <h3 className="text-sm font-bold text-slate-900">Backend-Enforced Role Permission Matrix</h3>
+          </div>
+          <select value={matrixRole} onChange={(e) => setMatrixRole(e.target.value as RoleCode)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold">
+            {ROLES.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-6">
+          {modulesList.map((mod) => {
+            const perms = ROLE_PERMISSIONS[matrixRole]?.[mod] || [];
+            return (
+              <div key={mod} className={`rounded-lg border p-3 ${perms.length > 0 ? "border-blue-200 bg-blue-50/40" : "border-slate-200 bg-slate-50 opacity-60"}`}>
+                <div className="font-bold capitalize text-slate-900">{mod.replace("_", " ")}</div>
+                <div className="mt-1 text-[11px] text-slate-600">{perms.length > 0 ? perms.join(", ") : "No Access"}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <CrmModal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Employee · ${editing.emp_code}` : "Add Employee"} size="lg">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <CrmField label="Full Name" required><input required className={crmInputCls} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></CrmField>
+            <CrmField label="Email" required><input type="email" required disabled={Boolean(editing)} className={crmInputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></CrmField>
+            <CrmField label="Phone"><input className={crmInputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></CrmField>
+            <CrmField label="Role" required><select className={crmInputCls} value={form.role_code} onChange={(e) => setForm({ ...form, role_code: e.target.value as RoleCode })}>{ROLES.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</select></CrmField>
+            <CrmField label="Department" required><input required className={crmInputCls} value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></CrmField>
+            <CrmField label="Designation"><input className={crmInputCls} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></CrmField>
+            <CrmField label="Region"><input className={crmInputCls} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} /></CrmField>
+            <CrmField label="Status"><select className={crmInputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as "Active" | "Inactive" })}><option>Active</option><option>Inactive</option></select></CrmField>
+          </div>
+          <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
+            <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-sm">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-primary">{saving ? "Saving..." : "Save Employee"}</button>
+          </div>
+        </form>
+      </CrmModal>
     </div>
   );
 }
