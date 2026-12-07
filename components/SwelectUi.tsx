@@ -5,11 +5,13 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   Paperclip,
   Printer,
   Search,
@@ -164,6 +166,80 @@ export function CrmSlideOver({
   );
 }
 
+export function CrmSectionAccordion({
+  title,
+  subtitle,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left"
+      >
+        <div>
+          <span className="text-xs font-bold text-slate-800">{title}</span>
+          {subtitle && <span className="ml-2 text-[11px] text-slate-500">{subtitle}</span>}
+        </div>
+        <ChevronDown className={`h-4 w-4 text-slate-500 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <div className="border-t border-slate-200 bg-white p-4 rounded-b-xl">{children}</div>}
+    </div>
+  );
+}
+
+export function CrmStatusStrip({
+  items,
+  activeKey,
+  onSelect,
+}: {
+  items: { key: string; label: string; count: number; sub?: string }[];
+  activeKey: string;
+  onSelect: (key: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((it) => {
+        const active = activeKey === it.key;
+        return (
+          <button
+            key={it.key}
+            type="button"
+            onClick={() => onSelect(it.key)}
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+              active
+                ? "border-navy-900 bg-navy-900 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
+            }`}
+          >
+            <span>{it.label}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                active ? "bg-[#f5a524] text-[#061229]" : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {it.count}
+            </span>
+            {it.sub && (
+              <span className={`text-[11px] tabular-nums ${active ? "text-blue-200" : "text-slate-400"}`}>
+                {it.sub}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export interface DataColumn<T> {
   key: string;
   label: string;
@@ -184,7 +260,8 @@ export function CrmDataTable<T extends { id: string }>({
   exportFilename,
   canExport = true,
   emptyTitle = "No records found",
-  emptyDescription = "Try adjusting your search or filter criteria, or create a new record.",
+  emptyDescription = "Get started by creating a new record or adjusting your filters.",
+  emptyActions,
   pageSize = 10,
 }: {
   rows: T[];
@@ -198,6 +275,7 @@ export function CrmDataTable<T extends { id: string }>({
   canExport?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  emptyActions?: React.ReactNode;
   pageSize?: number;
 }) {
   const [query, setQuery] = useState("");
@@ -350,8 +428,18 @@ export function CrmDataTable<T extends { id: string }>({
             {paged.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-6 py-12 text-center">
-                  <div className="text-sm font-semibold text-slate-700">{emptyTitle}</div>
-                  <div className="mt-1 text-xs text-slate-400">{emptyDescription}</div>
+                  <div className="mx-auto flex max-w-md flex-col items-center">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                      <FolderOpen className="h-5 w-5" />
+                    </div>
+                    <div className="text-sm font-bold text-slate-800">{emptyTitle}</div>
+                    <div className="mt-1 text-xs text-slate-500">{emptyDescription}</div>
+                    {emptyActions && (
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                        {emptyActions}
+                      </div>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -366,7 +454,7 @@ export function CrmDataTable<T extends { id: string }>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-4 py-3 align-middle text-slate-700 ${
+                      className={`px-4 py-3 align-middle tabular-nums text-slate-700 ${
                         col.align === "right"
                           ? "text-right"
                           : col.align === "center"

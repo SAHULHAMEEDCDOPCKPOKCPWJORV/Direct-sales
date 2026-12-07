@@ -121,6 +121,7 @@ export default function MilestonesPage() {
               </select>
             </CrmField>
             <CrmField label="Milestone Name" required><input required className={crmInputCls} value={form.milestone_name || ""} onChange={(e) => setForm({ ...form, milestone_name: e.target.value })} /></CrmField>
+            <CrmField label="Weightage (%)"><input type="number" min={0} max={100} step="0.1" className={crmInputCls} value={form.weightage_percent ?? 0} onChange={(e) => setForm({ ...form, weightage_percent: Number(e.target.value) })} /></CrmField>
             <CrmField label="Planned Start" required><input type="date" required className={crmInputCls} value={form.planned_start_date || today} onChange={(e) => setForm({ ...form, planned_start_date: e.target.value })} /></CrmField>
             <CrmField label="Planned End" required><input type="date" required className={crmInputCls} value={form.planned_end_date || today} onChange={(e) => setForm({ ...form, planned_end_date: e.target.value })} /></CrmField>
             <CrmField label="Status"><select className={crmInputCls} value={form.status || "Pending"} onChange={(e) => setForm({ ...form, status: e.target.value as CrmMilestone["status"] })}>{MILESTONE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></CrmField>

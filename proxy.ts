@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-const PUBLIC = ["/login", "/forgot-password", "/api/crm/quick-login"];
+const PUBLIC = ["/login", "/forgot-password"];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

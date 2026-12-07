@@ -63,8 +63,8 @@ export function Sidebar() {
                       title={sidebarCollapsed ? i.label : undefined}
                       className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition ${
                         isActive(i.href)
-                          ? "bg-blue-600 text-white shadow"
-                          : "text-blue-100/90 hover:bg-white/10 hover:text-white"
+                          ? "border-l-4 border-[#f5a524] bg-white/15 text-white shadow-sm"
+                          : "text-blue-100/85 hover:bg-white/10 hover:text-white"
                       }`}
                     >
                       <Icon name={i.icon} />
@@ -102,7 +102,7 @@ export function Sidebar() {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-navy-900 transition-all duration-200 lg:translate-x-0 print:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-gradient-to-b from-[#061229] via-[#0b1d3f] to-[#12285a] transition-all duration-200 lg:translate-x-0 print:hidden ${
           sidebarCollapsed ? "w-[72px]" : "w-64"
         } ${mobile ? "translate-x-0" : "-translate-x-full"}`}
       >

@@ -47,7 +47,7 @@ import {
 const CHART_COLORS = ["#1D4ED8", "#0284C7", "#16A34A", "#F59E0B", "#EA580C", "#DC2626", "#64748B", "#0B1D3F"];
 
 export default function DashboardPage() {
-  const { data, user, navigateWithFilter, userName } = useSwelect();
+  const { data, user, can, setQuickCreate, navigateWithFilter, userName } = useSwelect();
   const [datePreset, setDatePreset] = useState<DateFilterPreset>("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
@@ -219,6 +219,42 @@ export default function DashboardPage() {
     const todayStr = new Date().toISOString().slice(0, 10);
     const pendingFollowups = data.activities.filter((a) => a.status === "Pending" && a.due_date >= todayStr);
     const overdueTasks = data.activities.filter((a) => a.status === "Overdue" || (a.status === "Pending" && a.due_date < todayStr));
+    const overdueSurveys = data.site_surveys.filter((s) => !["Approved", "Completed"].includes(s.status) && s.scheduled_survey_date && s.scheduled_survey_date < todayStr);
+    const overdueMilestones = data.milestones.filter((m) => m.status !== "Completed" && m.planned_end_date < todayStr);
+    const overdueInvoices = data.invoices.filter((i) => i.status !== "Paid" && (i.status === "Overdue" || i.due_date < todayStr));
+
+    const overdueAlerts: { id: string; title: string; detail: string; kind: string; path: string; filter?: Record<string, string> }[] = [
+      ...overdueTasks.map((t) => ({
+        id: `t-${t.id}`,
+        title: t.subject,
+        detail: `Task overdue since ${formatDate(t.due_date)} · ${userName(t.assigned_employee)}`,
+        kind: "Task",
+        path: "/calls",
+        filter: { tab: "overdue" },
+      })),
+      ...overdueSurveys.map((s) => ({
+        id: `s-${s.id}`,
+        title: `${s.survey_code} · ${s.site_location}`,
+        detail: `Survey scheduled ${formatDate(s.scheduled_survey_date)} · ${userName(s.assigned_site_engineer)}`,
+        kind: "Survey",
+        path: "/site-surveys",
+        filter: { pending: "true" },
+      })),
+      ...overdueMilestones.map((m) => ({
+        id: `m-${m.id}`,
+        title: `${m.milestone_code} · ${m.milestone_name}`,
+        detail: `Milestone due ${formatDate(m.planned_end_date)} (${m.completion_percentage}%)`,
+        kind: "Milestone",
+        path: "/milestones",
+      })),
+      ...overdueInvoices.map((i) => ({
+        id: `i-${i.id}`,
+        title: `${i.invoice_number}`,
+        detail: `Invoice due ${formatDate(i.due_date)} · Bal ${formatINRCompact(Math.max(0, i.total_amount - i.amount_collected))}`,
+        kind: "Invoice",
+        path: "/invoices",
+      })),
+    ];
 
     return {
       leadTrend,
@@ -233,8 +269,9 @@ export default function DashboardPage() {
       revenueVsCollections,
       pendingFollowups,
       overdueTasks,
+      overdueAlerts,
     };
-  }, [data, filtered, trendGranularity]);
+  }, [data, filtered, trendGranularity, userName]);
 
   if (!data || !filtered || !kpis || !charts) {
     return <div className="p-8 text-center text-sm text-slate-500">Loading SWELECT CRM Command Center...</div>;
@@ -294,6 +331,50 @@ export default function DashboardPage() {
         }
       />
 
+      {/* Empty Onboarding Banner when workspace has 0 records */}
+      {data.leads.length === 0 && data.deals.length === 0 && data.projects.length === 0 && (
+        <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-[#061229] to-[#12285a] p-5 text-white shadow-sm">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div>
+              <span className="inline-block rounded-full bg-[#f5a524]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#fbbf4a]">
+                Ready for Live Operations
+              </span>
+              <h2 className="mt-1.5 text-lg font-bold">Welcome to SWELECT CRM</h2>
+              <p className="mt-0.5 text-xs text-blue-100/80">
+                Your centralized Supabase database is clean. Start by capturing your first enquiry, importing leads from Excel, or configuring company settings.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {can("leads", "create") && (
+                <button
+                  type="button"
+                  onClick={() => setQuickCreate("lead")}
+                  className="rounded-lg bg-[#f5a524] px-3.5 py-2 text-xs font-bold text-[#061229] hover:bg-[#fbbf4a]"
+                >
+                  + Create First Lead
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateWithFilter("/leads/import")}
+                className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                Import from Excel
+              </button>
+              {can("settings", "view") && (
+                <button
+                  type="button"
+                  onClick={() => navigateWithFilter("/settings")}
+                  className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  Configure Settings
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 12 Clickable KPI Cards */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {kpiCards.map((k) => {
@@ -311,7 +392,7 @@ export default function DashboardPage() {
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 transition group-hover:text-blue-600" />
               </div>
-              <div className="mt-3 text-xl font-bold tracking-tight text-slate-900">{k.value}</div>
+              <div className="mt-3 text-xl font-bold tracking-tight tabular-nums text-slate-900">{k.value}</div>
               <div className="mt-0.5 truncate text-[11px] font-medium text-slate-500">{k.label}</div>
             </button>
           );
@@ -548,24 +629,25 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-red-600" />
               <h3 className="text-sm font-bold text-slate-900">
-                12. Overdue Tasks &amp; Follow-ups ({charts.overdueTasks.length})
+                12. Overdue Tasks, Surveys, Milestones &amp; Invoices ({charts.overdueAlerts.length})
               </h3>
             </div>
             <button type="button" onClick={() => navigateWithFilter("/calls", { tab: "overdue" })} className="text-xs font-semibold text-red-600 hover:underline">
-              Resolve Now →
+              View Queue →
             </button>
           </div>
-          {charts.overdueTasks.length === 0 ? (
-            <p className="py-6 text-center text-xs font-medium text-emerald-600">All tasks are on schedule!</p>
+          {charts.overdueAlerts.length === 0 ? (
+            <p className="py-6 text-center text-xs font-medium text-emerald-600">All tasks, surveys, milestones &amp; invoices are on schedule!</p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {charts.overdueTasks.slice(0, 5).map((act) => (
-                <div key={act.id} onClick={() => navigateWithFilter("/calls", { tab: "overdue" })} className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-red-50/40">
+              {charts.overdueAlerts.slice(0, 6).map((alert) => (
+                <div key={alert.id} onClick={() => navigateWithFilter(alert.path, alert.filter)} className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-red-50/40">
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-slate-900">{act.subject}</div>
-                    <div className="text-[11px] font-medium text-red-600">
-                      Overdue since {formatDate(act.due_date)} · {userName(act.assigned_employee)}
+                    <div className="truncate text-xs font-semibold text-slate-900">
+                      <span className="mr-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{alert.kind}</span>
+                      {alert.title}
                     </div>
+                    <div className="text-[11px] font-medium text-red-600">{alert.detail}</div>
                   </div>
                   <CrmBadge status="Overdue" />
                 </div>

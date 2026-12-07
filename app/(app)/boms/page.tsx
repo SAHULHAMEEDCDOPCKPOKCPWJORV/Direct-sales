@@ -166,9 +166,53 @@ export default function BomsPage() {
       <CrmSlideOver open={Boolean(selected)} onClose={() => setSelected(null)} title={selected ? `${selected.bom_code} · Rev ${selected.current_revision}` : ""} subtitle={selected ? `${dealName(selected.deal_id)} · ${formatMW(selected.project_capacity_mw)}` : ""}>
         {selected && (
           <>
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
               <CrmBadge status={selected.status} />
-              {can("boms", "edit") && <button type="button" onClick={() => setRevModal(true)} className="rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1.5"><GitBranch className="h-3.5 w-3.5" />Add BOM Revision</button>}
+              <div className="flex flex-wrap gap-2">
+                {can("boms", "approve") && selected.status !== "Approved" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch(`/api/crm/boms/${selected.id}`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ status: "Approved" }),
+                        });
+                        if (res.ok) {
+                          const j = await res.json();
+                          setSelected(j.record);
+                          notifyToast("success", `${selected.bom_code} Approved! Sales notified.`);
+                          await refresh();
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Approve BOM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch(`/api/crm/boms/${selected.id}`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ status: "Revision Required" }),
+                        });
+                        if (res.ok) {
+                          const j = await res.json();
+                          setSelected(j.record);
+                          notifyToast("info", `${selected.bom_code} marked Revision Required.`);
+                          await refresh();
+                        }
+                      }}
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
+                    >
+                      Request Revision
+                    </button>
+                  </>
+                )}
+                {can("boms", "edit") && <button type="button" onClick={() => setRevModal(true)} className="rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1.5"><GitBranch className="h-3.5 w-3.5" />Add BOM Revision</button>}
+              </div>
             </div>
             <div>
               <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700"><ClipboardCheck className="h-3.5 w-3.5 text-blue-600" />Revision History ({revisions.length})</h4>

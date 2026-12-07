@@ -163,9 +163,9 @@ export default function ProjectsPage() {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <CrmField label="Project Name" required><input required className={crmInputCls} value={form.project_name || ""} onChange={(e) => setForm({ ...form, project_name: e.target.value })} /></CrmField>
-            <CrmField label="Customer Account" required>
-              <select required className={crmInputCls} value={form.customer_id || ""} onChange={(e) => setForm({ ...form, customer_id: e.target.value })}>
-                <option value="">Select Account...</option>
+            <CrmField label="Customer Account (Optional for Internal IPP)">
+              <select className={crmInputCls} value={form.customer_id || ""} onChange={(e) => setForm({ ...form, customer_id: e.target.value || null })}>
+                <option value="">Internal / Standalone IPP (No Customer)</option>
                 {data.customers.map((a) => <option key={a.id} value={a.id}>{a.company_name}</option>)}
               </select>
             </CrmField>

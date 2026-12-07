@@ -428,7 +428,7 @@ export interface CrmProject {
   id: string;
   project_code: string;
   project_name: string;
-  customer_id: string;
+  customer_id?: string | null;
   deal_id?: string | null;
   order_id?: string | null;
   project_type: string;
@@ -456,6 +456,7 @@ export interface CrmMilestone {
   milestone_code: string;
   project_id: string;
   milestone_name: string;
+  weightage_percent?: number;
   planned_start_date: string;
   planned_end_date: string;
   actual_start_date?: string;
@@ -477,11 +478,16 @@ export interface CrmInvoice {
   customer_id: string;
   project_id?: string | null;
   order_id?: string | null;
+  milestone_id?: string | null;
+  milestone_percent?: number | null;
   sales_order_number?: string;
   sap_invoice_number?: string;
   sap_sync_status: "Not Synced" | "Manual Reference" | "Synced";
   invoice_date: string;
   invoice_value: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
   gst_amount: number;
   total_amount: number;
   amount_collected: number;

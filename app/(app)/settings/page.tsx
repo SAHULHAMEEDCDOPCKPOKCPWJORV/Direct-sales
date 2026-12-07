@@ -1,30 +1,83 @@
 "use client";
 
-import React, { useState } from "react";
-import { Activity, CheckCircle2, Database, History, RefreshCw, ServerCog, Workflow } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Activity, CheckCircle2, Database, History, Mail, ServerCog, Workflow } from "lucide-react";
 import { useSwelect } from "@/components/SwelectContext";
-import { CrmBadge, CrmPageHeader, crmInputCls } from "@/components/SwelectUi";
+import { CrmBadge, CrmField, CrmPageHeader, crmInputCls } from "@/components/SwelectUi";
 import { formatDateTime } from "@/lib/swelect-utils";
 
 export default function SettingsPage() {
-  const { data, backendMode, can, refresh, notifyToast, askConfirm } = useSwelect();
+  const { data, backendMode, can, refresh, notifyToast } = useSwelect();
   const [tab, setTab] = useState<"org" | "sap" | "workflow" | "audit">("org");
-  const [companyCode, setCompanyCode] = useState(data?.settings?.sap_integration?.companyCode || "1000");
+  const [companyName, setCompanyName] = useState("SWELECT Energy Systems Limited");
+  const [cin, setCin] = useState("");
+  const [hq, setHq] = useState("");
+  const [gstDefault, setGstDefault] = useState(13.8);
+  const [companyCode, setCompanyCode] = useState("");
+  const [fromAddress, setFromAddress] = useState("");
   const [auditQuery, setAuditQuery] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!data?.settings) return;
+    if (data.settings.company_profile) {
+      setCompanyName(data.settings.company_profile.companyName || "SWELECT Energy Systems Limited");
+      setCin(data.settings.company_profile.cin || "");
+      setHq(data.settings.company_profile.hq || "");
+      setGstDefault(data.settings.company_profile.gstDefault ?? 13.8);
+    }
+    if (data.settings.sap_integration) {
+      setCompanyCode(data.settings.sap_integration.companyCode || "");
+    }
+    if (data.settings.email_notifications) {
+      setFromAddress(data.settings.email_notifications.fromAddress || "");
+    }
+  }, [data]);
 
   if (!data) return null;
   const canEdit = can("settings", "edit");
 
+  async function saveOrgSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          company_profile: { companyName, cin, hq, gstDefault, currency: "INR" },
+          email_notifications: {
+            ...data?.settings?.email_notifications,
+            fromAddress,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save settings");
+      notifyToast("success", "Corporate Profile & Email Notification settings saved.");
+      await refresh();
+    } catch (err) {
+      notifyToast("error", err instanceof Error ? err.message : "Failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveSapSettings(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sap_integration: { ...data?.settings?.sap_integration, companyCode } }),
-    });
-    if (res.ok) {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sap_integration: { ...data?.settings?.sap_integration, companyCode } }),
+      });
+      if (!res.ok) throw new Error("Failed to save SAP config");
       notifyToast("success", "SAP Integration Readiness settings saved.");
       await refresh();
+    } catch (err) {
+      notifyToast("error", err instanceof Error ? err.message : "Failed");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -39,26 +92,6 @@ export default function SettingsPage() {
       notifyToast("success", "Workflow rule updated.");
       await refresh();
     }
-  }
-
-  function handleResetDemo() {
-    askConfirm({
-      title: "Reset Demo Database to Initial SWELECT Seed?",
-      message: "Restores all local demo records to their initial sample state.",
-      confirmLabel: "Reset Demo Data",
-      danger: true,
-      onConfirm: async () => {
-        const res = await fetch("/api/settings", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resetDemo: true }),
-        });
-        if (res.ok) {
-          notifyToast("success", "Demo database reset.");
-          await refresh();
-        }
-      },
-    });
   }
 
   const sapMappings = [
@@ -77,12 +110,12 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <CrmPageHeader title="Settings, SAP Readiness & Audit Trail" subtitle="Supabase connection status, SAP manual reference readiness, workflow automation & audit logs" />
+      <CrmPageHeader title="Settings, SAP Readiness & Audit Trail" subtitle="Company profile, email alerts, Supabase access gate, SAP manual reference readiness, workflow rules & audit logs" />
 
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { id: "org", label: "Database & Organization", icon: Database },
+            { id: "org", label: "Company & Database", icon: Database },
             { id: "sap", label: "SAP Integration Readiness", icon: ServerCog },
             { id: "workflow", label: "Workflow Engine & Logs", icon: Workflow },
             { id: "audit", label: "Audit Trail", icon: History },
@@ -99,30 +132,48 @@ export default function SettingsPage() {
 
       {tab === "org" && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="card space-y-2 p-5 text-xs text-slate-600">
-            <h3 className="text-sm font-bold text-slate-900">Corporate Profile</h3>
-            <div><strong>Company:</strong> SWELECT Energy Systems Limited</div>
-            <div><strong>CIN:</strong> L93090TN1994PLC028578</div>
-            <div><strong>HQ:</strong> SWELECT House, Sir P.S. Sivasamy Salai, Mylapore, Chennai - 600004</div>
-            <div><strong>Default GST Rate:</strong> 13.8% (Solar EPC Composite)</div>
-          </div>
+          <form onSubmit={saveOrgSettings} className="card space-y-4 p-5">
+            <h3 className="text-sm font-bold text-slate-900">Corporate Profile &amp; Email Config</h3>
+            <CrmField label="Company Name" required>
+              <input required disabled={!canEdit} className={crmInputCls} value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+            </CrmField>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <CrmField label="Corporate Identification Number (CIN)">
+                <input disabled={!canEdit} className={crmInputCls} placeholder="Enter CIN" value={cin} onChange={(e) => setCin(e.target.value.toUpperCase())} />
+              </CrmField>
+              <CrmField label="Default Solar Composite GST (%)">
+                <input type="number" step="0.1" disabled={!canEdit} className={crmInputCls} value={gstDefault} onChange={(e) => setGstDefault(Number(e.target.value))} />
+              </CrmField>
+            </div>
+            <CrmField label="Corporate Headquarters Address">
+              <input disabled={!canEdit} className={crmInputCls} placeholder="Enter Corporate HQ address" value={hq} onChange={(e) => setHq(e.target.value)} />
+            </CrmField>
+            <CrmField label="Outbound Notification Sender Email">
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input type="email" disabled={!canEdit} className={`${crmInputCls} pl-9`} placeholder="Configured corporate sender address" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} />
+              </div>
+            </CrmField>
+            {canEdit && (
+              <button type="submit" disabled={saving} className="btn-primary bg-navy-900 text-xs hover:bg-navy-800">
+                {saving ? "Saving..." : "Save Company Profile"}
+              </button>
+            )}
+          </form>
+
           <div className="card space-y-3 p-5 text-xs text-slate-600">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Database &amp; Security Gate</h3>
+              <h3 className="text-sm font-bold text-slate-900">Supabase PostgreSQL &amp; Security Gate</h3>
               <CrmBadge status={backendMode === "supabase" ? "Approved" : "Pending"} />
             </div>
-            {backendMode === "supabase" ? (
-              <div className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="h-4 w-4" />Connected to Supabase PostgreSQL via server-side gate (`APP_DB_SECRET` / `SUPABASE_SERVICE_ROLE_KEY`).</div>
-            ) : (
-              <>
-                <p>Running in <strong>Local Server Demo Mode</strong> (persisted in <code>.demo-data/swelect-crm.json</code>). To connect Supabase, run migrations <code>0001_init.sql</code>, <code>0002_app_access_gate.sql</code>, and <code>0003_swelect_crm_extension.sql</code>, then set Supabase env vars.</p>
-                {canEdit && (
-                  <button type="button" onClick={handleResetDemo} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 font-semibold text-amber-800 hover:bg-amber-100">
-                    <RefreshCw className="h-3.5 w-3.5" />Reset Demo Data
-                  </button>
-                )}
-              </>
-            )}
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>Centralized Supabase PostgreSQL active with server-side RLS gate (<code>APP_DB_SECRET</code> / <code>SUPABASE_SERVICE_ROLE_KEY</code>) and Supabase Auth.</span>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+              <div><strong>Email Queue Status:</strong> {data.settings?.email_notifications?.status || "Not Configured"}</div>
+              <div className="text-slate-500">Set <code>SMTP_HOST</code> or <code>RESEND_API_KEY</code> in environment variables for outbound email delivery.</div>
+            </div>
           </div>
         </div>
       )}
@@ -140,9 +191,9 @@ export default function SettingsPage() {
             <form onSubmit={saveSapSettings} className="mt-4 flex flex-wrap items-end gap-3">
               <div className="w-48">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">SAP Company Code</label>
-                <input className={crmInputCls} value={companyCode} onChange={(e) => setCompanyCode(e.target.value)} disabled={!canEdit} />
+                <input className={crmInputCls} placeholder="e.g. 1000" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)} disabled={!canEdit} />
               </div>
-              {canEdit && <button type="submit" className="btn-primary bg-navy-900 text-xs hover:bg-navy-800">Save SAP Config</button>}
+              {canEdit && <button type="submit" disabled={saving} className="btn-primary bg-navy-900 text-xs hover:bg-navy-800">Save SAP Config</button>}
             </form>
           </div>
 
@@ -151,7 +202,7 @@ export default function SettingsPage() {
               <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500"><tr><th className="p-4">SAP Object</th><th className="p-4">CRM Module</th><th className="p-4">Reference Field</th><th className="p-4 text-right">Records With SAP Ref</th><th className="p-4 text-center">Mode</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {sapMappings.map((m) => (
-                  <tr key={m.sapObject}><td className="p-4 font-semibold text-slate-900">{m.sapObject}</td><td className="p-4">{m.crmModule}</td><td className="p-4 font-mono text-blue-700">{m.field}</td><td className="p-4 text-right font-bold">{m.synced} / {m.total}</td><td className="p-4 text-center"><CrmBadge status="Manual Reference" /></td></tr>
+                  <tr key={m.sapObject}><td className="p-4 font-semibold text-slate-900">{m.sapObject}</td><td className="p-4">{m.crmModule}</td><td className="p-4 font-mono text-blue-700">{m.field}</td><td className="p-4 text-right font-bold tabular-nums">{m.synced} / {m.total}</td><td className="p-4 text-center"><CrmBadge status="Manual Reference" /></td></tr>
                 ))}
               </tbody>
             </table>
@@ -176,13 +227,17 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-900"><Activity className="h-4 w-4 text-blue-600" />Workflow Execution Logs ({data.workflow_logs.length})</h3>
             <div className="max-h-[460px] space-y-2 overflow-y-auto">
-              {data.workflow_logs.map((w) => (
-                <div key={w.id} className="rounded-lg border border-slate-200 p-3 text-xs">
-                  <div className="flex justify-between"><span className="font-bold text-slate-900">{w.rule_name}</span><CrmBadge status={w.status} /></div>
-                  <div className="mt-1 text-slate-600">{w.action_taken}</div>
-                  <div className="mt-1 text-[11px] text-slate-400">{formatDateTime(w.created_at)}</div>
-                </div>
-              ))}
+              {data.workflow_logs.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">No workflow executions recorded yet.</p>
+              ) : (
+                data.workflow_logs.map((w) => (
+                  <div key={w.id} className="rounded-lg border border-slate-200 p-3 text-xs">
+                    <div className="flex justify-between"><span className="font-bold text-slate-900">{w.rule_name}</span><CrmBadge status={w.status} /></div>
+                    <div className="mt-1 text-slate-600">{w.action_taken}</div>
+                    <div className="mt-1 text-[11px] text-slate-400">{formatDateTime(w.created_at)}</div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

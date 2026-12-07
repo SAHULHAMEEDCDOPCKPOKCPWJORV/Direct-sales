@@ -45,11 +45,14 @@ export default function InvoicesPage() {
     setSaving(true);
     try {
       const val = Number(form.invoice_value || 0);
-      const gst = Number(form.gst_amount ?? Math.round(val * 0.138));
+      const cgst = Number(form.cgst_amount || 0);
+      const sgst = Number(form.sgst_amount || 0);
+      const igst = Number(form.igst_amount || 0);
+      const gst = cgst + sgst + igst > 0 ? cgst + sgst + igst : Number(form.gst_amount ?? Math.round(val * 0.138));
       const res = await fetch(editing ? `/api/crm/invoices/${editing.id}` : "/api/crm/invoices", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, invoice_value: val, gst_amount: gst, total_amount: val + gst, sap_sync_status: form.sap_invoice_number ? "Manual Reference" : "Not Synced" }),
+        body: JSON.stringify({ ...form, invoice_value: val, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst, gst_amount: gst, total_amount: val + gst, sap_sync_status: form.sap_invoice_number ? "Manual Reference" : "Not Synced" }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed");
@@ -112,15 +115,32 @@ export default function InvoicesPage() {
               </select>
             </CrmField>
             <CrmField label="Project">
-              <select className={crmInputCls} value={form.project_id || ""} onChange={(e) => setForm({ ...form, project_id: e.target.value || null })}>
+              <select className={crmInputCls} value={form.project_id || ""} onChange={(e) => setForm({ ...form, project_id: e.target.value || null, milestone_id: null })}>
                 <option value="">Optional Project</option>
                 {data.projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} · {p.project_name}</option>)}
               </select>
             </CrmField>
+            <CrmField label="Milestone (Optional)">
+              <select className={crmInputCls} value={form.milestone_id || ""} onChange={(e) => setForm({ ...form, milestone_id: e.target.value || null })}>
+                <option value="">Optional Milestone</option>
+                {data.milestones.filter((m) => !form.project_id || m.project_id === form.project_id).map((m) => <option key={m.id} value={m.id}>{m.milestone_code} · {m.milestone_name}</option>)}
+              </select>
+            </CrmField>
+            <CrmField label="Milestone (%)">
+              <input type="number" step="0.1" min="0" max="100" className={crmInputCls} value={form.milestone_percent ?? ""} onChange={(e) => {
+                const pct = Number(e.target.value);
+                const prj = data.projects.find((p) => p.id === form.project_id);
+                const autoVal = prj && pct > 0 ? Math.round((prj.project_value * pct) / 100) : Number(form.invoice_value || 0);
+                const autoCgst = Math.round(autoVal * 0.069);
+                setForm({ ...form, milestone_percent: pct, invoice_value: autoVal, cgst_amount: autoCgst, sgst_amount: autoCgst, gst_amount: autoCgst * 2 });
+              }} />
+            </CrmField>
             <CrmField label="Invoice Date" required><input type="date" required className={crmInputCls} value={form.invoice_date || todayISO()} onChange={(e) => setForm({ ...form, invoice_date: e.target.value })} /></CrmField>
             <CrmField label="Due Date" required><input type="date" required className={crmInputCls} value={form.due_date || todayISO()} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></CrmField>
-            <CrmField label="Base Value (₹)" required><input type="number" required className={crmInputCls} value={form.invoice_value ?? 0} onChange={(e) => { const v = Number(e.target.value); setForm({ ...form, invoice_value: v, gst_amount: Math.round(v * 0.138) }); }} /></CrmField>
-            <CrmField label="GST Amount (₹)"><input type="number" className={crmInputCls} value={form.gst_amount ?? 0} onChange={(e) => setForm({ ...form, gst_amount: Number(e.target.value) })} /></CrmField>
+            <CrmField label="Taxable Value (₹)" required><input type="number" required className={crmInputCls} value={form.invoice_value ?? 0} onChange={(e) => { const v = Number(e.target.value); const half = Math.round(v * 0.069); setForm({ ...form, invoice_value: v, cgst_amount: half, sgst_amount: half, igst_amount: 0, gst_amount: half * 2 }); }} /></CrmField>
+            <CrmField label="CGST (₹)"><input type="number" className={crmInputCls} value={form.cgst_amount ?? 0} onChange={(e) => { const cgst = Number(e.target.value); setForm({ ...form, cgst_amount: cgst, gst_amount: cgst + Number(form.sgst_amount || 0) + Number(form.igst_amount || 0) }); }} /></CrmField>
+            <CrmField label="SGST (₹)"><input type="number" className={crmInputCls} value={form.sgst_amount ?? 0} onChange={(e) => { const sgst = Number(e.target.value); setForm({ ...form, sgst_amount: sgst, gst_amount: Number(form.cgst_amount || 0) + sgst + Number(form.igst_amount || 0) }); }} /></CrmField>
+            <CrmField label="IGST (₹)"><input type="number" className={crmInputCls} value={form.igst_amount ?? 0} onChange={(e) => { const igst = Number(e.target.value); setForm({ ...form, igst_amount: igst, gst_amount: Number(form.cgst_amount || 0) + Number(form.sgst_amount || 0) + igst }); }} /></CrmField>
             <CrmField label="SAP Invoice No."><input className={crmInputCls} value={form.sap_invoice_number || ""} onChange={(e) => setForm({ ...form, sap_invoice_number: e.target.value })} /></CrmField>
             <CrmField label="Status"><select className={crmInputCls} value={form.status || "Submitted"} onChange={(e) => setForm({ ...form, status: e.target.value as CrmInvoice["status"] })}>{INVOICE_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></CrmField>
           </div>

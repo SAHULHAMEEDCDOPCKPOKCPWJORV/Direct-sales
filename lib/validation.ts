@@ -12,6 +12,49 @@ export type FieldErrors = Partial<Record<keyof LeadInput, string>>;
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+export const PIN_RE = /^[1-9][0-9]{5}$/;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const PHONE_RE = /^[0-9+\-\s()]{7,20}$/;
+
+export function isValidGstin(v: string): boolean {
+  return GSTIN_RE.test(v.trim().toUpperCase());
+}
+
+export function isValidPan(v: string): boolean {
+  return PAN_RE.test(v.trim().toUpperCase());
+}
+
+export function isValidPinCode(v: string): boolean {
+  return PIN_RE.test(v.trim());
+}
+
+export function isValidEmail(v: string): boolean {
+  return EMAIL_RE.test(v.trim().toLowerCase());
+}
+
+export function isValidMobile(v: string): boolean {
+  const trimmed = v.trim();
+  if (!PHONE_RE.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 10) return /^[6-9]\d{9}$/.test(digits);
+  if (digits.length === 12 && digits.startsWith("91")) return /^[6-9]\d{9}$/.test(digits.slice(2));
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+export function normalizeMobileDigits(v: string): string {
+  const digits = v.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return digits;
+}
+
+export function normalizeCapacityToMw(value: number, unit?: string | null): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return unit === "kWp" ? Number((value / 1000).toFixed(4)) : Number(value.toFixed(4));
+}
+
 export function parseLead(fd: FormData): { data: LeadInput; errors: FieldErrors } {
   const capRaw = s(fd, "proposed_capacity");
   const data: LeadInput = {
@@ -41,13 +84,13 @@ export function validateLead(d: LeadInput): FieldErrors {
   if (!d.company_name) e.company_name = "Company name is required.";
   if (!d.contact_person) e.contact_person = "Contact person is required.";
   if (!d.contact_number) e.contact_number = "Contact number is required.";
-  else if (!/^[0-9+\-\s()]{7,20}$/.test(d.contact_number) || d.contact_number.replace(/\D/g, "").length < 7)
-    e.contact_number = "Enter a valid phone number.";
+  else if (!isValidMobile(d.contact_number))
+    e.contact_number = "Enter a valid Indian/international mobile number.";
   if (!d.email) e.email = "Email is required.";
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email)) e.email = "Enter a valid email address.";
+  else if (!isValidEmail(d.email)) e.email = "Enter a valid email address.";
   if (!d.company_address) e.company_address = "Company address is required.";
   if (!d.pin_code) e.pin_code = "PIN code is required.";
-  else if (!/^[1-9][0-9]{5}$/.test(d.pin_code)) e.pin_code = "PIN code must be 6 digits.";
+  else if (!isValidPinCode(d.pin_code)) e.pin_code = "PIN code must be 6 digits.";
   if (!(COMPANY_TYPES as readonly string[]).includes(d.company_type)) e.company_type = "Select a company type.";
   if (!(LEAD_SOURCES as readonly string[]).includes(d.lead_source)) e.lead_source = "Select a lead source.";
   if (!(PROJECT_TYPES as readonly string[]).includes(d.project_type)) e.project_type = "Select a project type.";

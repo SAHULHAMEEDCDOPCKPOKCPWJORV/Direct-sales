@@ -5,7 +5,7 @@ export type Session = {
   email: string;
   name: string;
   exp: number;
-  mode: "demo" | "supabase";
+  mode: "supabase";
   userId?: string;
   roleCode?: string;
 };
@@ -13,11 +13,7 @@ export type Session = {
 function secret(): string {
   const s = process.env.AUTH_SECRET;
   if (s && s.length >= 16) return s;
-  if (
-    process.env.NODE_ENV === "production" &&
-    process.env.VERCEL_ENV === "production" &&
-    process.env.DEMO_AUTH === "false"
-  ) {
+  if (process.env.NODE_ENV === "production" && process.env.VERCEL_ENV === "production") {
     throw new Error("AUTH_SECRET must be set (at least 16 characters).");
   }
   return "dev-only-insecure-secret-change-me";
@@ -75,5 +71,5 @@ export async function verifySession(
 }
 
 export function isDemoAuth(): boolean {
-  return process.env.DEMO_AUTH !== "false";
+  return false;
 }

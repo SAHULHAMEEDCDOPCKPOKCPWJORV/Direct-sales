@@ -1,7 +1,5 @@
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { isDemoAuth } from "@/lib/session";
-import { readDemoStore } from "@/lib/swelect-store";
 import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage({
@@ -10,17 +8,6 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next = "/dashboard" } = await searchParams;
-  const demo = isDemoAuth();
-  const demoAccounts = demo
-    ? readDemoStore()
-        .employees.filter((e) => e.status === "Active")
-        .map((e) => ({
-          id: e.id,
-          full_name: e.full_name,
-          email: e.email,
-          role_name: e.role_name,
-        }))
-    : [];
 
   return (
     <main className="flex min-h-screen flex-col lg:flex-row">
@@ -45,7 +32,7 @@ export default async function LoginPage({
               End-to-End Solar Sales, Site Survey, Design &amp; Project Control
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Replicating SWELECT Direct Sales SOP — from Lead Capture, Site Survey
+              SWELECT Direct Sales SOP — from Lead Capture, Site Survey
               Vetting, Design &amp; BOM Revisions, Quotations, and Orders to EPC/IPP
               Project Milestones, Invoicing, and Collections.
             </p>
@@ -71,28 +58,21 @@ export default async function LoginPage({
         </div>
 
         <div className="mt-10 flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-400">
-          <span>SWELECT House, Mylapore, Chennai</span>
+          <span>SWELECT Energy Systems Limited</span>
           <span>Enterprise CRM</span>
         </div>
       </div>
 
       {/* Right Sign-in Panel */}
-      <div className="flex flex-1 items-center justify-center bg-[#f4f6f9] p-6 lg:p-12">
-        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold text-navy-900">Sign in to SWELECT CRM</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Enter your corporate email and password to continue
-              </p>
-            </div>
-            {demo && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-                Demo Mode
-              </span>
-            )}
+      <div className="flex flex-1 items-center justify-center bg-[#f4f6fa] p-6 lg:p-12">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
+          <div>
+            <h2 className="text-xl font-bold text-navy-900">Sign in to SWELECT CRM</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Authenticate with your Supabase corporate credentials registered by your administrator.
+            </p>
           </div>
-          <LoginForm next={next} demoAuth={demo} demoAccounts={demoAccounts} />
+          <LoginForm next={next} />
         </div>
       </div>
     </main>

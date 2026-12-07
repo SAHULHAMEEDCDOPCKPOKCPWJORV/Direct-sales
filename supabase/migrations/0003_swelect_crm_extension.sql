@@ -11,7 +11,7 @@ ALTER TABLE public.employees
 
 ALTER TABLE public.employees
   ADD COLUMN IF NOT EXISTS role_code text NOT NULL DEFAULT 'SALES_EXECUTIVE',
-  ADD COLUMN IF NOT EXISTS region text DEFAULT 'South - Tamil Nadu',
+  ADD COLUMN IF NOT EXISTS region text DEFAULT 'Corporate HQ',
   ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
 
 ALTER TABLE public.employees
@@ -23,24 +23,81 @@ ALTER TABLE public.employees
     'Site Survey Engineer','Projects Team','Finance Team','Accounts Team','Management Viewer'
   ));
 
--- 2. Extend Customers (Accounts) with GST, PAN, SAP BP & Business Value
+-- 2. Extend Customers (Accounts) with GST, PAN, SAP BP, Country, Soft Delete & Business Value
 ALTER TABLE public.customers
   ADD COLUMN IF NOT EXISTS industry text,
   ADD COLUMN IF NOT EXISTS gst_number text,
   ADD COLUMN IF NOT EXISTS pan_number text,
   ADD COLUMN IF NOT EXISTS sap_bp_number text,
   ADD COLUMN IF NOT EXISTS sap_sync_status text NOT NULL DEFAULT 'Not Synced',
-  ADD COLUMN IF NOT EXISTS total_business_value numeric(16,2) NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS total_business_value numeric(16,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS country text DEFAULT 'India',
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
--- 3. Extend Leads with SWELECT Direct Sales fields
+-- 3. Extend Leads with SWELECT Direct Sales fields & relax legacy CHECK constraints additively
 ALTER TABLE public.leads
   ADD COLUMN IF NOT EXISTS lead_name text,
   ADD COLUMN IF NOT EXISTS alternative_number text,
   ADD COLUMN IF NOT EXISTS designation text,
   ADD COLUMN IF NOT EXISTS city text,
+  ADD COLUMN IF NOT EXISTS country text DEFAULT 'India',
   ADD COLUMN IF NOT EXISTS installation_type text DEFAULT 'Rooftop',
+  ADD COLUMN IF NOT EXISTS required_capacity_mw numeric(12,4) DEFAULT 0,
   ADD COLUMN IF NOT EXISTS interest_level text DEFAULT 'Warm',
-  ADD COLUMN IF NOT EXISTS unreachable_reason text;
+  ADD COLUMN IF NOT EXISTS unreachable_reason text,
+  ADD COLUMN IF NOT EXISTS converted_deal_id uuid;
+
+ALTER TABLE public.leads
+  ALTER COLUMN company_address DROP NOT NULL,
+  ALTER COLUMN pin_code DROP NOT NULL,
+  ALTER COLUMN email DROP NOT NULL,
+  ALTER COLUMN company_type DROP NOT NULL;
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_pin_code_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_pin_code_check
+  CHECK (pin_code IS NULL OR pin_code = '' OR pin_code ~ '^[1-9][0-9]{5}$');
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_email_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_email_check
+  CHECK (email IS NULL OR email = '' OR email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_company_type_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_company_type_check
+  CHECK (company_type IS NULL OR company_type IN (
+    'Industrial','Commercial','Residential','Government','Educational Institution',
+    'Hospital','Manufacturing','Developer','Investor','Channel Partner','Other'
+  ));
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_lead_source_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_lead_source_check
+  CHECK (lead_source IN (
+    'Direct Sales','Channel Partner','Website','Consultants','Cold Calls','Referrals',
+    'Referral','Existing Customer','Tender','Exhibitions','Exhibition','Cold Calling',
+    'Advertisements','Other Sources','Other'
+  ));
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_project_type_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_project_type_check
+  CHECK (project_type IN (
+    'Solar EPC','IPP','CAPEX','RESCO','Rooftop','Ground Mount','Substation','Hybrid',
+    'Rooftop Solar','Ground-Mounted Solar','Open Access Solar','Hybrid Solar','Other'
+  ));
+
+ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS leads_lead_status_check;
+ALTER TABLE public.leads
+  ADD CONSTRAINT leads_lead_status_check
+  CHECK (lead_status IN (
+    'New','Contacted','Initial Discussion','Site Visit Planned','Site Visit Completed',
+    'Technical Evaluation','Commercial Negotiation','Proposal Submitted','Follow-up',
+    'Qualified','Converted','Lost','On Hold',
+    'Lead Recorded','Connection Established','Unreachable','Relevant',
+    'Contact in Future','Lead Won','Lead Lost'
+  ));
 
 -- 4. Contacts (Multiple Contacts per Customer Account)
 CREATE TABLE IF NOT EXISTS public.contacts (
@@ -205,7 +262,7 @@ CREATE TABLE IF NOT EXISTS public.boms (
   assigned_date            date NOT NULL DEFAULT current_date,
   required_completion_date date,
   status                   text NOT NULL DEFAULT 'Open',
-  current_revision         int NOT NULL DEFAULT 1,
+  current_revision         int NOT NULL DEFAULT 0,
   remarks                  text,
   document_name            text,
   created_by               text,
@@ -285,12 +342,12 @@ CREATE TABLE IF NOT EXISTS public.orders (
   deleted_at             timestamptz
 );
 
--- 10. Projects & Milestones
+-- 10. Projects & Milestones (customer_id optional for standalone IPP / Substation projects)
 CREATE TABLE IF NOT EXISTS public.projects (
   id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_code             text UNIQUE,
   project_name             text NOT NULL,
-  customer_id              uuid NOT NULL REFERENCES public.customers(id),
+  customer_id              uuid REFERENCES public.customers(id) ON DELETE SET NULL,
   deal_id                  uuid REFERENCES public.deals(id) ON DELETE SET NULL,
   order_id                 uuid REFERENCES public.orders(id) ON DELETE SET NULL,
   project_type             text NOT NULL DEFAULT 'Rooftop',
@@ -312,11 +369,14 @@ CREATE TABLE IF NOT EXISTS public.projects (
   deleted_at               timestamptz
 );
 
+ALTER TABLE public.projects ALTER COLUMN customer_id DROP NOT NULL;
+
 CREATE TABLE IF NOT EXISTS public.milestones (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   milestone_code        text UNIQUE,
   project_id            uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
   milestone_name        text NOT NULL,
+  weightage_percent     numeric(5,2) NOT NULL DEFAULT 0,
   planned_start_date    date NOT NULL,
   planned_end_date      date NOT NULL,
   actual_start_date     date,
@@ -331,6 +391,9 @@ CREATE TABLE IF NOT EXISTS public.milestones (
   deleted_at            timestamptz
 );
 
+ALTER TABLE public.milestones
+  ADD COLUMN IF NOT EXISTS weightage_percent numeric(5,2) NOT NULL DEFAULT 0;
+
 -- 11. Invoices & Collections
 CREATE TABLE IF NOT EXISTS public.invoices (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -338,11 +401,16 @@ CREATE TABLE IF NOT EXISTS public.invoices (
   customer_id        uuid NOT NULL REFERENCES public.customers(id),
   project_id         uuid REFERENCES public.projects(id) ON DELETE SET NULL,
   order_id           uuid REFERENCES public.orders(id) ON DELETE SET NULL,
+  milestone_id       uuid REFERENCES public.milestones(id) ON DELETE SET NULL,
+  milestone_percent  numeric(5,2),
   sales_order_number text,
   sap_invoice_number text,
   sap_sync_status    text NOT NULL DEFAULT 'Not Synced',
   invoice_date       date NOT NULL DEFAULT current_date,
   invoice_value      numeric(16,2) NOT NULL DEFAULT 0,
+  cgst_amount        numeric(16,2) NOT NULL DEFAULT 0,
+  sgst_amount        numeric(16,2) NOT NULL DEFAULT 0,
+  igst_amount        numeric(16,2) NOT NULL DEFAULT 0,
   gst_amount         numeric(16,2) NOT NULL DEFAULT 0,
   total_amount       numeric(16,2) NOT NULL DEFAULT 0,
   amount_collected   numeric(16,2) NOT NULL DEFAULT 0,
@@ -354,6 +422,13 @@ CREATE TABLE IF NOT EXISTS public.invoices (
   updated_at         timestamptz NOT NULL DEFAULT now(),
   deleted_at         timestamptz
 );
+
+ALTER TABLE public.invoices
+  ADD COLUMN IF NOT EXISTS milestone_id uuid REFERENCES public.milestones(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS milestone_percent numeric(5,2),
+  ADD COLUMN IF NOT EXISTS cgst_amount numeric(16,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS sgst_amount numeric(16,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS igst_amount numeric(16,2) NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.collections (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -423,7 +498,57 @@ CREATE TABLE IF NOT EXISTS public.system_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Enable RLS + apply Direct-sales APP_DB_SECRET access gate across all new tables
+-- 13. Auto-Code Generation & updated_at Triggers
+CREATE OR REPLACE FUNCTION public.assign_crm_code()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'contacts' AND NEW.contact_code IS NULL THEN
+    NEW.contact_code := private.next_code('CON');
+  ELSIF TG_TABLE_NAME = 'deals' AND NEW.deal_code IS NULL THEN
+    NEW.deal_code := private.next_code('DL');
+  ELSIF TG_TABLE_NAME = 'site_surveys' AND NEW.survey_code IS NULL THEN
+    NEW.survey_code := private.next_code('SS');
+  ELSIF TG_TABLE_NAME = 'boms' AND NEW.bom_code IS NULL THEN
+    NEW.bom_code := private.next_code('BOM');
+  ELSIF TG_TABLE_NAME = 'quotations' AND NEW.quotation_number IS NULL THEN
+    NEW.quotation_number := private.next_code('QT') || '-V' || COALESCE(NEW.version, 1)::text;
+  ELSIF TG_TABLE_NAME = 'orders' AND NEW.order_code IS NULL THEN
+    NEW.order_code := private.next_code('ORD');
+  ELSIF TG_TABLE_NAME = 'projects' AND NEW.project_code IS NULL THEN
+    NEW.project_code := private.next_code('PRJ');
+  ELSIF TG_TABLE_NAME = 'milestones' AND NEW.milestone_code IS NULL THEN
+    NEW.milestone_code := private.next_code('MS');
+  ELSIF TG_TABLE_NAME = 'invoices' AND NEW.invoice_number IS NULL THEN
+    NEW.invoice_number := private.next_code('INV');
+  ELSIF TG_TABLE_NAME = 'collections' AND NEW.collection_code IS NULL THEN
+    NEW.collection_code := private.next_code('COL');
+  END IF;
+  RETURN NEW;
+END $$;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'contacts','deals','site_surveys','boms','quotations',
+    'orders','projects','milestones','invoices','collections'
+  ]
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_bi_code ON public.%I;', t, t);
+    EXECUTE format('CREATE TRIGGER trg_%I_bi_code BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION public.assign_crm_code();', t, t);
+  END LOOP;
+
+  FOREACH t IN ARRAY ARRAY[
+    'contacts','deals','calls','activities','site_surveys','survey_reports',
+    'boms','quotations','orders','projects','milestones','invoices','collections'
+  ]
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_bu_touch ON public.%I;', t, t);
+    EXECUTE format('CREATE TRIGGER trg_%I_bu_touch BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();', t, t);
+  END LOOP;
+END $$;
+
+-- 14. Enable RLS + apply Direct-sales APP_DB_SECRET access gate across all new tables
 DO $$
 DECLARE t text;
 BEGIN
@@ -440,7 +565,13 @@ BEGIN
   END LOOP;
 END $$;
 
--- Storage Bucket for CRM Attachments
+-- 15. Storage Bucket & Policy for CRM Attachments
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('swelect-crm-docs', 'swelect-crm-docs', false)
 ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS app_server_storage_access ON storage.objects;
+CREATE POLICY app_server_storage_access ON storage.objects
+  FOR ALL TO anon, authenticated
+  USING (bucket_id = 'swelect-crm-docs' AND private.app_ok())
+  WITH CHECK (bucket_id = 'swelect-crm-docs' AND private.app_ok());

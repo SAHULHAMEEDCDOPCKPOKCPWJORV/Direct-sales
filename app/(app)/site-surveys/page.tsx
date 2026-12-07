@@ -94,6 +94,7 @@ export default function SiteSurveysPage() {
       if (!res.ok) throw new Error(json.error || "Failed");
       notifyToast("success", "SSR Report submitted for vetting.");
       setSsrModal(false);
+      if (json.survey) setSelected(json.survey);
       await refresh();
     } catch (err) {
       notifyToast("error", err instanceof Error ? err.message : "Failed");
@@ -102,16 +103,20 @@ export default function SiteSurveysPage() {
     }
   }
 
-  async function handleVetApprove(reportId: string, approval_status: "Vetted" | "Approved") {
+  async function handleVetApprove(reportId: string, approval_status: "Vetted" | "Approved" | "Rejected") {
     if (!selected) return;
     const res = await fetch(`/api/site-surveys/${selected.id}/report`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ report_id: reportId, approval_status }),
     });
+    const json = await res.json().catch(() => ({}));
     if (res.ok) {
       notifyToast("success", `SSR ${approval_status}! Sales & Design teams notified.`);
+      if (json.survey) setSelected(json.survey);
       await refresh();
+    } else {
+      notifyToast("error", json.error || "Action failed");
     }
   }
 
@@ -218,6 +223,7 @@ export default function SiteSurveysPage() {
                     <div className="flex gap-2 pt-2">
                       {rep.approval_status === "Pending Vetting" && <button type="button" onClick={() => handleVetApprove(rep.id, "Vetted")} className="flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 font-semibold text-amber-800"><ShieldCheck className="h-3.5 w-3.5" />Vet</button>}
                       <button type="button" onClick={() => handleVetApprove(rep.id, "Approved")} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white"><CheckCircle2 className="h-3.5 w-3.5" />Approve SSR</button>
+                      <button type="button" onClick={() => handleVetApprove(rep.id, "Rejected")} className="rounded-lg border border-red-200 bg-red-50 px-3 py-1 font-semibold text-red-700">Reject</button>
                     </div>
                   )}
                 </div>

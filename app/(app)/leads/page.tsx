@@ -11,7 +11,9 @@ import {
   CrmField,
   CrmModal,
   CrmPageHeader,
+  CrmSectionAccordion,
   CrmSlideOver,
+  CrmStatusStrip,
   crmInputCls,
   type DataColumn,
 } from "@/components/SwelectUi";
@@ -43,6 +45,7 @@ export default function LeadsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sourceFilter, setSourceFilter] = useState("ALL");
   const [interestFilter, setInterestFilter] = useState("ALL");
+  const [capUnit, setCapUnit] = useState<"MWp" | "kWp">("MWp");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CrmLead | null>(null);
   const [form, setForm] = useState<Partial<CrmLead>>({
@@ -83,6 +86,7 @@ export default function LeadsPage() {
 
   function openNew() {
     setEditing(null);
+    setCapUnit("MWp");
     setForm({
       country: "India",
       lead_source: "Website",
@@ -97,6 +101,7 @@ export default function LeadsPage() {
 
   function openEdit(l: CrmLead) {
     setEditing(l);
+    setCapUnit("MWp");
     setForm({ ...l });
     setModalOpen(true);
   }
@@ -105,10 +110,15 @@ export default function LeadsPage() {
     e.preventDefault();
     setSaving(true);
     try {
+      const payload = {
+        ...form,
+        lead_name: form.lead_name?.trim() || `${form.company_name || "Solar"} Enquiry`,
+        capacity_unit: capUnit,
+      };
       const res = await fetch(editing ? `/api/crm/leads/${editing.id}` : "/api/crm/leads", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to save Lead");
@@ -302,6 +312,19 @@ export default function LeadsPage() {
         }
       />
 
+      <CrmStatusStrip
+        activeKey={statusFilter}
+        onSelect={setStatusFilter}
+        items={[
+          { key: "ALL", label: "All Leads", count: data.leads.length },
+          ...SWELECT_LEAD_STATUSES.map((st) => ({
+            key: st,
+            label: st,
+            count: data.leads.filter((l) => l.lead_status === st).length,
+          })),
+        ]}
+      />
+
       <CrmDataTable
         rows={leads}
         columns={columns}
@@ -318,6 +341,20 @@ export default function LeadsPage() {
         exportTitle="SWELECT CRM - Leads"
         exportFilename="swelect-leads"
         canExport={can("leads", "export")}
+        emptyTitle="No leads yet"
+        emptyDescription="Capture your first solar enquiry or import a batch from Excel."
+        emptyActions={
+          <>
+            {can("leads", "create") && (
+              <button type="button" onClick={openNew} className="btn-primary text-xs">
+                <Plus className="h-4 w-4" /> Create Lead
+              </button>
+            )}
+            <Link href="/leads/import" className="btn-secondary text-xs">
+              <Upload className="h-3.5 w-3.5" /> Import Excel
+            </Link>
+          </>
+        }
         filters={
           <>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
@@ -336,91 +373,104 @@ export default function LeadsPage() {
         }
       />
 
-      <CrmModal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Lead · ${editing.lead_code}` : "Create New Lead"} size="xl">
-        <form onSubmit={handleSave} className="space-y-5">
+      <CrmModal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Lead · ${editing.lead_code}` : "Quick Lead Capture"} subtitle="Enter the 6 core fields below — additional technical & location fields are optional." size="xl">
+        <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <CrmField label="Lead Name" required>
-              <input required className={crmInputCls} value={form.lead_name || ""} onChange={(e) => setForm({ ...form, lead_name: e.target.value })} />
-            </CrmField>
             <CrmField label="Company Name" required>
               <input required className={crmInputCls} value={form.company_name || ""} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
             </CrmField>
             <CrmField label="Contact Person" required>
               <input required className={crmInputCls} value={form.contact_person || ""} onChange={(e) => setForm({ ...form, contact_person: e.target.value })} />
             </CrmField>
-            <CrmField label="Mobile Number" required>
+            <CrmField label="Mobile Number" required hint="10-digit Indian mobile">
               <input required className={crmInputCls} value={form.contact_number || ""} onChange={(e) => setForm({ ...form, contact_number: e.target.value })} />
             </CrmField>
-            <CrmField label="Alternative Number">
-              <input className={crmInputCls} value={form.alternative_number || ""} onChange={(e) => setForm({ ...form, alternative_number: e.target.value })} />
-            </CrmField>
-            <CrmField label="Email">
-              <input type="email" className={crmInputCls} value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            </CrmField>
-            <CrmField label="Designation">
-              <input className={crmInputCls} value={form.designation || ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
-            </CrmField>
-            <CrmField label="Address">
-              <input className={crmInputCls} value={form.company_address || ""} onChange={(e) => setForm({ ...form, company_address: e.target.value })} />
-            </CrmField>
-            <CrmField label="City">
-              <input className={crmInputCls} value={form.city || ""} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-            </CrmField>
-            <CrmField label="District">
-              <input className={crmInputCls} value={form.district || ""} onChange={(e) => setForm({ ...form, district: e.target.value })} />
-            </CrmField>
-            <CrmField label="State">
-              <select className={crmInputCls} value={form.state || ""} onChange={(e) => setForm({ ...form, state: e.target.value })}>
-                <option value="">Select State</option>
-                {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
+            <CrmField label="Project Type" required>
+              <select className={crmInputCls} value={form.project_type || "Rooftop"} onChange={(e) => setForm({ ...form, project_type: e.target.value, installation_type: e.target.value === "Ground Mount" ? "Ground Mount" : "Rooftop" })}>
+                {SWELECT_PROJECT_TYPES.map((p) => <option key={p}>{p}</option>)}
               </select>
             </CrmField>
-            <CrmField label="PIN Code">
-              <input className={crmInputCls} value={form.pin_code || ""} onChange={(e) => setForm({ ...form, pin_code: e.target.value })} />
+            <CrmField label="Required Capacity" required hint="Auto-normalizes kWp to MWp">
+              <div className="flex gap-2">
+                <input type="number" step="0.01" min="0" required className={crmInputCls} value={form.required_capacity_mw ?? ""} onChange={(e) => setForm({ ...form, required_capacity_mw: Number(e.target.value) })} />
+                <select className="w-24 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold" value={capUnit} onChange={(e) => setCapUnit(e.target.value as "MWp" | "kWp")}>
+                  <option value="MWp">MWp</option>
+                  <option value="kWp">kWp</option>
+                </select>
+              </div>
             </CrmField>
             <CrmField label="Lead Source" required>
               <select className={crmInputCls} value={form.lead_source || "Website"} onChange={(e) => setForm({ ...form, lead_source: e.target.value })}>
                 {SWELECT_LEAD_SOURCES.map((s) => <option key={s}>{s}</option>)}
               </select>
             </CrmField>
-            <CrmField label="Project Type" required>
-              <select className={crmInputCls} value={form.project_type || "Rooftop"} onChange={(e) => setForm({ ...form, project_type: e.target.value })}>
-                {SWELECT_PROJECT_TYPES.map((p) => <option key={p}>{p}</option>)}
-              </select>
-            </CrmField>
-            <CrmField label="Rooftop / Ground Mount" required>
-              <select className={crmInputCls} value={form.installation_type || "Rooftop"} onChange={(e) => setForm({ ...form, installation_type: e.target.value as "Rooftop" | "Ground Mount" })}>
-                <option value="Rooftop">Rooftop</option>
-                <option value="Ground Mount">Ground Mount</option>
-              </select>
-            </CrmField>
-            <CrmField label="Required Capacity (MW)" required>
-              <input type="number" step="0.01" required className={crmInputCls} value={form.required_capacity_mw ?? ""} onChange={(e) => setForm({ ...form, required_capacity_mw: Number(e.target.value) })} />
-            </CrmField>
-            <CrmField label="Assigned Sales Executive">
-              <select className={crmInputCls} value={form.handling_incharge_id || ""} onChange={(e) => setForm({ ...form, handling_incharge_id: e.target.value })}>
-                {data.employees.filter((e) => e.status === "Active").map((e) => (
-                  <option key={e.id} value={e.id}>{e.full_name} ({e.role_name})</option>
-                ))}
-              </select>
-            </CrmField>
-            <CrmField label="Next Follow-up Date">
-              <input type="date" className={crmInputCls} value={form.next_follow_up_date || ""} onChange={(e) => setForm({ ...form, next_follow_up_date: e.target.value })} />
-            </CrmField>
-            <CrmField label="Lead Status" required>
-              <select className={crmInputCls} value={form.lead_status || "Lead Recorded"} onChange={(e) => setForm({ ...form, lead_status: e.target.value })}>
-                {SWELECT_LEAD_STATUSES.map((s) => <option key={s}>{s}</option>)}
-              </select>
-            </CrmField>
-            <CrmField label="Interest Level">
-              <select className={crmInputCls} value={form.interest_level || "Warm"} onChange={(e) => setForm({ ...form, interest_level: e.target.value as CrmLead["interest_level"] })}>
-                {INTEREST_LEVELS.map((s) => <option key={s}>{s}</option>)}
-              </select>
-            </CrmField>
           </div>
-          <CrmField label="Enquiry Description">
-            <textarea rows={2} className={crmInputCls} value={form.remarks || ""} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
-          </CrmField>
+
+          <CrmSectionAccordion title="Additional Details (Location, Status, Assignment & Follow-up)" subtitle="Optional — auto-filled if left blank" defaultOpen={Boolean(editing)}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <CrmField label="Lead Title / Name">
+                <input className={crmInputCls} placeholder="Auto-generated from company" value={form.lead_name || ""} onChange={(e) => setForm({ ...form, lead_name: e.target.value })} />
+              </CrmField>
+              <CrmField label="Email">
+                <input type="email" className={crmInputCls} value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </CrmField>
+              <CrmField label="Alternative Number">
+                <input className={crmInputCls} value={form.alternative_number || ""} onChange={(e) => setForm({ ...form, alternative_number: e.target.value })} />
+              </CrmField>
+              <CrmField label="Designation">
+                <input className={crmInputCls} value={form.designation || ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
+              </CrmField>
+              <CrmField label="City">
+                <input className={crmInputCls} value={form.city || ""} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+              </CrmField>
+              <CrmField label="District">
+                <input className={crmInputCls} value={form.district || ""} onChange={(e) => setForm({ ...form, district: e.target.value })} />
+              </CrmField>
+              <CrmField label="State">
+                <select className={crmInputCls} value={form.state || ""} onChange={(e) => setForm({ ...form, state: e.target.value })}>
+                  <option value="">Select State</option>
+                  {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </CrmField>
+              <CrmField label="PIN Code" hint="6 digits">
+                <input className={crmInputCls} value={form.pin_code || ""} onChange={(e) => setForm({ ...form, pin_code: e.target.value })} />
+              </CrmField>
+              <CrmField label="Address">
+                <input className={crmInputCls} value={form.company_address || ""} onChange={(e) => setForm({ ...form, company_address: e.target.value })} />
+              </CrmField>
+              <CrmField label="Assigned Sales Executive">
+                <select className={crmInputCls} value={form.handling_incharge_id || ""} onChange={(e) => setForm({ ...form, handling_incharge_id: e.target.value })}>
+                  {data.employees.filter((e) => e.status === "Active").map((e) => (
+                    <option key={e.id} value={e.id}>{e.full_name} ({e.role_name})</option>
+                  ))}
+                </select>
+              </CrmField>
+              <CrmField label="Lead Status">
+                <select className={crmInputCls} value={form.lead_status || "Lead Recorded"} onChange={(e) => setForm({ ...form, lead_status: e.target.value })}>
+                  {SWELECT_LEAD_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </CrmField>
+              <CrmField label="Interest Level">
+                <select className={crmInputCls} value={form.interest_level || "Warm"} onChange={(e) => setForm({ ...form, interest_level: e.target.value as CrmLead["interest_level"] })}>
+                  {INTEREST_LEVELS.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </CrmField>
+              <CrmField label="Next Follow-up Date" hint={form.lead_status === "Contact in Future" ? "Auto-creates reminder & activity" : undefined}>
+                <input type="date" className={crmInputCls} value={form.next_follow_up_date || ""} onChange={(e) => setForm({ ...form, next_follow_up_date: e.target.value })} />
+              </CrmField>
+              {form.lead_status === "Unreachable" && (
+                <CrmField label="Unreachable Reason">
+                  <input className={crmInputCls} placeholder="e.g. Switched off / No answer" value={form.unreachable_reason || ""} onChange={(e) => setForm({ ...form, unreachable_reason: e.target.value })} />
+                </CrmField>
+              )}
+              <div className="sm:col-span-3">
+                <CrmField label="Enquiry Description">
+                  <textarea rows={2} className={crmInputCls} value={form.remarks || ""} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
+                </CrmField>
+              </div>
+            </div>
+          </CrmSectionAccordion>
+
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
             <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-sm">Cancel</button>
             <button type="submit" disabled={saving} className="btn-primary">{saving ? "Saving..." : "Save Lead"}</button>

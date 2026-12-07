@@ -31,7 +31,7 @@ import type {
 } from "@/lib/swelect-types";
 
 export interface SwelectSnapshot {
-  backendMode: "supabase" | "demo";
+  backendMode: "supabase" | "unconfigured";
   employees: CrmUser[];
   customers: CrmAccount[];
   contacts: CrmContact[];
@@ -108,7 +108,7 @@ interface ConfirmOptions {
 
 interface SwelectContextValue {
   user: CrmUser | null;
-  backendMode: "supabase" | "demo";
+  backendMode: "supabase" | "unconfigured";
   data: SwelectSnapshot | null;
   loading: boolean;
   error: string | null;
@@ -139,7 +139,7 @@ export function SwelectProvider({
 }) {
   const router = useRouter();
   const [user, setUser] = useState<CrmUser | null>(initialUser);
-  const [backendMode, setBackendMode] = useState<"supabase" | "demo">("demo");
+  const [backendMode, setBackendMode] = useState<"supabase" | "unconfigured">("supabase");
   const [data, setData] = useState<SwelectSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +166,7 @@ export function SwelectProvider({
       setError(null);
       const meRes = await fetch("/api/crm/me", { cache: "no-store" });
       const meJson = await meRes.json();
-      setBackendMode(meJson.backendMode || "demo");
+      setBackendMode(meJson.backendMode || "supabase");
       if (meJson.user) setUser(meJson.user);
 
       const snapRes = await fetch("/api/crm/snapshot", { cache: "no-store" });

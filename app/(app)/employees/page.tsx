@@ -23,6 +23,7 @@ export default function EmployeesPage() {
     full_name: string;
     email: string;
     phone: string;
+    password?: string;
     role_code: RoleCode;
     department: string;
     designation: string;
@@ -32,10 +33,11 @@ export default function EmployeesPage() {
     full_name: "",
     email: "",
     phone: "",
+    password: "",
     role_code: "SALES_EXECUTIVE",
     department: "Direct Sales",
     designation: "Sales Executive",
-    region: "South - Tamil Nadu",
+    region: "Corporate HQ",
     status: "Active",
   });
   const [saving, setSaving] = useState(false);
@@ -45,13 +47,13 @@ export default function EmployeesPage() {
 
   function openNew() {
     setEditing(null);
-    setForm({ full_name: "", email: "", phone: "", role_code: "SALES_EXECUTIVE", department: "Direct Sales", designation: "Sales Executive", region: "South - Tamil Nadu", status: "Active" });
+    setForm({ full_name: "", email: "", phone: "", password: "", role_code: "SALES_EXECUTIVE", department: "Direct Sales", designation: "Sales Executive", region: "Corporate HQ", status: "Active" });
     setModalOpen(true);
   }
 
   function openEdit(u: CrmUser) {
     setEditing(u);
-    setForm({ full_name: u.full_name, email: u.email, phone: u.phone, role_code: u.role_code, department: u.department, designation: u.designation, region: u.region, status: u.status });
+    setForm({ full_name: u.full_name, email: u.email, phone: u.phone, password: "", role_code: u.role_code, department: u.department, designation: u.designation, region: u.region, status: u.status });
     setModalOpen(true);
   }
 
@@ -136,6 +138,11 @@ export default function EmployeesPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CrmField label="Full Name" required><input required className={crmInputCls} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></CrmField>
             <CrmField label="Email" required><input type="email" required disabled={Boolean(editing)} className={crmInputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></CrmField>
+            {!editing && (
+              <CrmField label="Initial Login Password" hint="Min 8 chars — provisions Supabase Auth login">
+                <input type="password" minLength={8} className={crmInputCls} placeholder="Leave blank if Auth user already exists" value={form.password || ""} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              </CrmField>
+            )}
             <CrmField label="Phone"><input className={crmInputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></CrmField>
             <CrmField label="Role" required><select className={crmInputCls} value={form.role_code} onChange={(e) => setForm({ ...form, role_code: e.target.value as RoleCode })}>{ROLES.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</select></CrmField>
             <CrmField label="Department" required><input required className={crmInputCls} value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} /></CrmField>
