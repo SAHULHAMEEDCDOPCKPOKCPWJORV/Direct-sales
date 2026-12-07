@@ -1,5 +1,6 @@
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { isLocalPreview } from "@/lib/session";
 import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage({
@@ -8,6 +9,7 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next = "/dashboard" } = await searchParams;
+  const preview = isLocalPreview();
 
   return (
     <main className="flex min-h-screen flex-col lg:flex-row">
@@ -69,7 +71,9 @@ export default async function LoginPage({
           <div>
             <h2 className="text-xl font-bold text-navy-900">Sign in to SWELECT CRM</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Authenticate with your Supabase corporate credentials registered by your administrator.
+              {preview
+                ? "Local Preview Mode active — enter any valid email and password to open the workspace."
+                : "Authenticate with your Supabase corporate credentials registered by your administrator."}
             </p>
           </div>
           <LoginForm next={next} />

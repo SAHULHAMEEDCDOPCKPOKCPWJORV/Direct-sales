@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DbError, Empty, PageHeader, fmtCap, fmtDate } from "@/components/ui";
 import { OPPORTUNITY_CLASSES } from "@/lib/constants";
-import { db } from "@/lib/supabase";
+import { db, isSupabaseConfigured } from "@/lib/supabase";
 
 const KINDS = {
   epc: { title: "Solar EPC Projects", cls: OPPORTUNITY_CLASSES.EPC },
@@ -13,6 +13,14 @@ export default async function Projects({ params }: { params: Promise<{ kind: str
   const { kind } = await params;
   const k = KINDS[kind as keyof typeof KINDS];
   if (!k) notFound();
+  if (!isSupabaseConfigured()) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={k.title} subtitle="Approved projects only." />
+        <Empty>Open the Projects module in Local Preview Mode, or configure Supabase in .env.local.</Empty>
+      </div>
+    );
+  }
   const { data, error } = await db().from("opportunities")
     .select("*, customer:customers!opportunities_customer_id_fkey(id,customer_code,company_name)")
     .eq("classification", k.cls).order("approved_at", { ascending: false });

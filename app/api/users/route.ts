@@ -1,16 +1,20 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireApiPermission } from "@/lib/auth";
 import { ROLES } from "@/lib/rbac";
+import { isLocalPreview } from "@/lib/session";
 import { db, isSupabaseConfigured } from "@/lib/supabase";
 import { addAuditLog } from "@/lib/swelect-store";
+import { previewAddAuditLog } from "@/lib/local-preview-handlers";
+import { nextPreviewCode, readPreviewStore, writePreviewStore } from "@/lib/local-preview-store";
 import { isValidEmail, isValidMobile } from "@/lib/validation";
-import type { RoleCode } from "@/lib/swelect-types";
+import type { CrmUser, RoleCode } from "@/lib/swelect-types";
 
 export async function POST(req: Request) {
   const auth = await requireApiPermission("users", "create");
   if (auth.error) return auth.error;
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && !isLocalPreview()) {
     return NextResponse.json({ error: "Supabase not configured." }, { status: 500 });
   }
 
@@ -27,6 +31,34 @@ export async function POST(req: Request) {
     if (!isValidEmail(email)) throw new Error("Enter a valid corporate email address.");
     if (phone && !isValidMobile(phone)) throw new Error("Enter a valid phone number.");
     if (password && password.length < 8) throw new Error("Initial password must be at least 8 characters.");
+
+    if (isLocalPreview()) {
+      const store = readPreviewStore();
+      if (store.employees.some((e) => e.email.toLowerCase() === email)) {
+        throw new Error("An employee with this email already exists.");
+      }
+      const now = new Date().toISOString();
+      const newEmp: CrmUser = {
+        id: randomUUID(),
+        emp_code: nextPreviewCode(store, "EMP"),
+        full_name: fullName,
+        email,
+        phone,
+        role: roleObj.name,
+        role_code: roleObj.code,
+        role_name: roleObj.name,
+        department: String(body.department || "Direct Sales"),
+        designation: String(body.designation || roleObj.name),
+        region: String(body.region || "Corporate HQ"),
+        status: body.status === "Inactive" ? "Inactive" : "Active",
+        created_at: now,
+        updated_at: now,
+      };
+      store.employees.push(newEmp);
+      previewAddAuditLog(store, { user: auth.user, module: "users", record_id: newEmp.id, action: "CREATE", summary: `Added employee ${newEmp.full_name} (${newEmp.role_name})` });
+      writePreviewStore(store);
+      return NextResponse.json({ user: newEmp }, { status: 201 });
+    }
 
     let authNote = "Registered in employee directory";
     if (password) {

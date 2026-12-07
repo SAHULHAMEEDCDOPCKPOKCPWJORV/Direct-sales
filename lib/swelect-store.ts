@@ -2,8 +2,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DEAL_TRANSITIONS, PROJECT_TEMPLATES } from "./swelect-constants";
 import { isManagementRole, mapLegacyRole, ROLES } from "./rbac";
+import { isLocalPreview } from "./session";
 import { db, isSupabaseConfigured } from "./supabase";
 import { getDefaultSystemSettings } from "./swelect-seed";
+import {
+  previewConvertLead,
+  previewCreateRecord,
+  previewDeleteRecord,
+  previewGetSnapshot,
+  previewUpdateRecord,
+} from "./local-preview-handlers";
 import {
   isValidEmail,
   isValidGstin,
@@ -213,6 +221,7 @@ async function recalcInvoiceCollections(invoiceId: string) {
 }
 
 export async function getCrmSnapshot(user: CrmUser) {
+  if (isLocalPreview()) return previewGetSnapshot(user);
   const client = ensureDb();
   const [
     empRes,
@@ -390,6 +399,7 @@ export async function createCrmRecord(
   payload: Record<string, unknown>,
   user: CrmUser
 ) {
+  if (isLocalPreview()) return previewCreateRecord(mod, payload, user);
   const client = ensureDb();
   const now = new Date().toISOString();
 
@@ -1184,6 +1194,7 @@ export async function updateCrmRecord(
   payload: Record<string, unknown>,
   user: CrmUser
 ) {
+  if (isLocalPreview()) return previewUpdateRecord(mod, id, payload, user);
   const client = ensureDb();
   const now = new Date().toISOString();
 
@@ -1387,6 +1398,7 @@ export async function updateCrmRecord(
 }
 
 export async function deleteCrmRecord(mod: CrmEntityModule, id: string, user: CrmUser) {
+  if (isLocalPreview()) return previewDeleteRecord(mod, id, user);
   const client = ensureDb();
   const now = new Date().toISOString();
 
@@ -1418,6 +1430,7 @@ export async function deleteCrmRecord(mod: CrmEntityModule, id: string, user: Cr
 }
 
 export async function convertLeadToAccountContactDeal(leadId: string, user: CrmUser) {
+  if (isLocalPreview()) return previewConvertLead(leadId, user);
   const client = ensureDb();
   const now = new Date().toISOString();
 

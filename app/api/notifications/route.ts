@@ -1,16 +1,28 @@
 import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/auth";
+import { isLocalPreview } from "@/lib/session";
 import { db, isSupabaseConfigured } from "@/lib/supabase";
+import { readPreviewStore, writePreviewStore } from "@/lib/local-preview-store";
 
 export async function PATCH(req: Request) {
   const auth = await requireApiPermission("notifications", "view");
   if (auth.error) return auth.error;
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && !isLocalPreview()) {
     return NextResponse.json({ error: "Supabase not configured." }, { status: 500 });
   }
 
   try {
     const body = await req.json();
+    if (isLocalPreview()) {
+      const store = readPreviewStore();
+      if (body.markAll) store.notifications.forEach((n) => (n.is_read = true));
+      else if (body.id) {
+        const t = store.notifications.find((n) => n.id === body.id);
+        if (t) t.is_read = true;
+      }
+      writePreviewStore(store);
+      return NextResponse.json({ ok: true });
+    }
     const client = db();
     if (body.markAll) {
       if (auth.user.role_code === "SUPER_ADMIN") {

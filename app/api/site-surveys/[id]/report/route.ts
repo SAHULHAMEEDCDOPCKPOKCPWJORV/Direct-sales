@@ -1,7 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/auth";
+import { isLocalPreview } from "@/lib/session";
 import { db, isSupabaseConfigured } from "@/lib/supabase";
 import { addAuditLog, addNotification, addWorkflowLog } from "@/lib/swelect-store";
+import { previewAddAuditLog, previewAddNotification, previewAddWorkflowLog } from "@/lib/local-preview-handlers";
+import { readPreviewStore, writePreviewStore } from "@/lib/local-preview-store";
+import type { CrmSurveyReport } from "@/lib/swelect-types";
 
 export async function POST(
   req: Request,
@@ -9,7 +14,7 @@ export async function POST(
 ) {
   const auth = await requireApiPermission("site_surveys", "edit");
   if (auth.error) return auth.error;
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && !isLocalPreview()) {
     return NextResponse.json({ error: "Supabase not configured." }, { status: 500 });
   }
 
@@ -17,6 +22,35 @@ export async function POST(
     const { id: surveyId } = await context.params;
     const body = await req.json();
     const now = new Date().toISOString();
+
+    if (isLocalPreview()) {
+      const store = readPreviewStore();
+      const survey = store.site_surveys.find((s) => s.id === surveyId && !s.deleted_at);
+      if (!survey) throw new Error("Site Survey not found.");
+      const report: CrmSurveyReport = {
+        id: randomUUID(),
+        site_survey_id: surveyId,
+        deal_id: survey.deal_id,
+        ssr_document_name: body.ssr_document_name || undefined,
+        assessed_capacity_mw: Number(body.assessed_capacity_mw || 0),
+        roof_or_land_condition: body.roof_or_land_condition || undefined,
+        shading_analysis: body.shading_analysis || undefined,
+        evacuation_voltage: body.evacuation_voltage || undefined,
+        technical_remarks: body.technical_remarks || undefined,
+        approval_status: "Pending Vetting",
+        submitted_by: auth.user.full_name,
+        created_at: now,
+        updated_at: now,
+      };
+      store.survey_reports.unshift(report);
+      survey.status = "Report Submitted";
+      survey.actual_survey_date = String(body.actual_survey_date || now.slice(0, 10));
+      survey.updated_at = now;
+      previewAddNotification(store, { target_role: "DESIGN_HOD", title: "SSR Submitted", message: `SSR submitted for ${survey.survey_code}.`, event_type: "SURVEY_REPORT_SUBMITTED", related_module: "site_surveys", related_id: survey.id });
+      previewAddAuditLog(store, { user: auth.user, module: "site_surveys", record_id: survey.id, action: "CREATE", summary: `Submitted SSR for ${survey.survey_code}` });
+      writePreviewStore(store);
+      return NextResponse.json({ report, survey }, { status: 201 });
+    }
     const client = db();
 
     const { data: survey } = await client
@@ -86,7 +120,7 @@ export async function PATCH(
 ) {
   const auth = await requireApiPermission("site_surveys", "approve");
   if (auth.error) return auth.error;
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && !isLocalPreview()) {
     return NextResponse.json({ error: "Supabase not configured." }, { status: 500 });
   }
 
@@ -95,6 +129,35 @@ export async function PATCH(
     const body = await req.json();
     const now = new Date().toISOString();
     const action = String(body.approval_status || "Approved") as "Vetted" | "Approved" | "Rejected";
+
+    if (isLocalPreview()) {
+      const store = readPreviewStore();
+      const survey = store.site_surveys.find((s) => s.id === surveyId && !s.deleted_at);
+      const report = store.survey_reports.find((r) => r.id === body.report_id);
+      if (!survey || !report) throw new Error("Survey or SSR not found.");
+      report.approval_status = action;
+      report.vetted_by = auth.user.full_name;
+      report.vetted_at = now;
+      if (action === "Approved") {
+        report.approved_by = auth.user.full_name;
+        report.approved_at = now;
+        survey.status = "Approved";
+        const deal = store.deals.find((d) => d.id === survey.deal_id);
+        if (deal && deal.stage === "Site Survey") {
+          deal.stage = "Site Survey Completed";
+          deal.stage_updated_at = now;
+        }
+        previewAddWorkflowLog(store, { rule_name: "SSR Approved → Notify Sales & Design", trigger_event: `SSR approved for ${survey.survey_code}`, module: "site_surveys", record_id: survey.id, action_taken: "Advanced Deal to Site Survey Completed", actor_id: auth.user.id });
+      } else if (action === "Vetted") {
+        survey.status = "Vetted";
+      } else {
+        survey.status = "In Progress";
+      }
+      report.updated_at = now;
+      survey.updated_at = now;
+      writePreviewStore(store);
+      return NextResponse.json({ report, survey });
+    }
     const client = db();
 
     const { data: survey } = await client

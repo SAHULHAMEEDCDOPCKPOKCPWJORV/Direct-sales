@@ -1,9 +1,17 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { DbError, Empty, PageHeader, StatCard, fmtDate } from "@/components/ui";
-import { db } from "@/lib/supabase";
+import { db, isSupabaseConfigured } from "@/lib/supabase";
 
 export default async function PartnersPage() {
+  if (!isSupabaseConfigured()) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Channel Partner Management" subtitle="Dealers, distributors and integrators who bring in business." />
+        <Empty>Channel Partners require live Supabase configuration in .env.local.</Empty>
+      </div>
+    );
+  }
   const { data, error } = await db().from("channel_partners")
     .select("*, manager:employees!channel_partners_assigned_manager_id_fkey(full_name), leads(count)")
     .order("created_at", { ascending: false });

@@ -1,9 +1,14 @@
+import fs from "node:fs";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
+import { isLocalPreview } from "@/lib/session";
 import { db, isSupabaseConfigured } from "@/lib/supabase";
 import { addAuditLog } from "@/lib/swelect-store";
+import { previewAddAuditLog } from "@/lib/local-preview-handlers";
+import { getPreviewUploadDir, readPreviewStore, writePreviewStore } from "@/lib/local-preview-store";
 import type { ModuleName } from "@/lib/swelect-types";
 
 const ALLOWED_MODULES = new Set<ModuleName>([
@@ -15,7 +20,7 @@ const ALLOWED_MODULES = new Set<ModuleName>([
 export async function POST(req: Request) {
   const auth = await requireApiPermission("dashboard", "view");
   if (auth.error) return auth.error;
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && !isLocalPreview()) {
     return NextResponse.json({ error: "Supabase not configured." }, { status: 500 });
   }
 
@@ -40,6 +45,29 @@ export async function POST(req: Request) {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const attachmentId = randomUUID();
     const storagePath = `${mod}/${recordId}/${attachmentId}-${safeName}`;
+
+    if (isLocalPreview()) {
+      const targetDir = path.join(getPreviewUploadDir(), mod, recordId);
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.writeFileSync(path.join(targetDir, `${attachmentId}-${safeName}`), buffer);
+      const store = readPreviewStore();
+      const attachment = {
+        id: attachmentId,
+        module: mod,
+        record_id: recordId,
+        file_name: file.name,
+        file_type: file.type || "application/octet-stream",
+        file_size_bytes: buffer.length,
+        storage_path: storagePath,
+        public_url: `/api/attachments/${attachmentId}`,
+        uploaded_by: auth.user.full_name,
+        created_at: new Date().toISOString(),
+      };
+      store.attachments.unshift(attachment);
+      previewAddAuditLog(store, { user: auth.user, module: mod, record_id: recordId, action: "CREATE", summary: `Uploaded ${file.name}` });
+      writePreviewStore(store);
+      return NextResponse.json({ attachment }, { status: 201 });
+    }
 
     const client = db();
     const { error: uploadErr } = await client.storage

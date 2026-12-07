@@ -5,7 +5,7 @@ export type Session = {
   email: string;
   name: string;
   exp: number;
-  mode: "supabase";
+  mode: "supabase" | "preview";
   userId?: string;
   roleCode?: string;
 };
@@ -68,6 +68,18 @@ export async function verifySession(
   } catch {
     return null;
   }
+}
+
+export function isLocalPreview(): boolean {
+  const hasSupabase =
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+    (Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+      (Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) && Boolean(process.env.APP_DB_SECRET)));
+  return (
+    !hasSupabase &&
+    process.env.LOCAL_PREVIEW_MODE === "true" &&
+    process.env.VERCEL !== "1"
+  );
 }
 
 export function isDemoAuth(): boolean {

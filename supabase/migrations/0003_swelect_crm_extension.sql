@@ -548,7 +548,26 @@ BEGIN
   END LOOP;
 END $$;
 
--- 14. Enable RLS + apply Direct-sales APP_DB_SECRET access gate across all new tables
+-- 14. Foreign Key Indexes & Explicit API Role Grants
+CREATE INDEX IF NOT EXISTS deals_customer_idx ON public.deals(customer_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS deal_stage_history_deal_idx ON public.deal_stage_history(deal_id, changed_at DESC);
+CREATE INDEX IF NOT EXISTS site_surveys_deal_idx ON public.site_surveys(deal_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS boms_deal_idx ON public.boms(deal_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS bom_revisions_bom_idx ON public.bom_revisions(bom_id, revision_number DESC);
+CREATE INDEX IF NOT EXISTS quotations_deal_idx ON public.quotations(deal_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS orders_deal_idx ON public.orders(deal_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS projects_customer_idx ON public.projects(customer_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS milestones_project_idx ON public.milestones(project_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS invoices_customer_idx ON public.invoices(customer_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS collections_invoice_idx ON public.collections(invoice_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS notifications_unread_idx ON public.notifications(user_id, is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS attachments_lookup_idx ON public.attachments(module, record_id) WHERE deleted_at IS NULL;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- 15. Enable RLS + apply Direct-sales APP_DB_SECRET access gate across all new tables
 DO $$
 DECLARE t text;
 BEGIN
@@ -565,7 +584,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- 15. Storage Bucket & Policy for CRM Attachments
+-- 16. Storage Bucket & Policy for CRM Attachments
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('swelect-crm-docs', 'swelect-crm-docs', false)
 ON CONFLICT (id) DO NOTHING;

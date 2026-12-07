@@ -1,12 +1,20 @@
 import Link from "next/link";
-import { ClassBadge, DbError, PageHeader, fmtCap } from "@/components/ui";
+import { ClassBadge, DbError, Empty, PageHeader, fmtCap } from "@/components/ui";
 import { OPPORTUNITY_CLASSES } from "@/lib/constants";
-import { db } from "@/lib/supabase";
+import { db, isSupabaseConfigured } from "@/lib/supabase";
 import { ApproveButton } from "./ApproveButton";
 
 const COLUMNS = [OPPORTUNITY_CLASSES.INITIAL, OPPORTUNITY_CLASSES.CONVERTED, OPPORTUNITY_CLASSES.EPC, OPPORTUNITY_CLASSES.IPP, OPPORTUNITY_CLASSES.ON_HOLD, OPPORTUNITY_CLASSES.LOST];
 
 export default async function Pipeline() {
+  if (!isSupabaseConfigured()) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Sales Pipeline" subtitle="Every lead's opportunity, from INITIAL LEAD to approved EPC / IPP project." />
+        <Empty>Use Deals (Kanban) in Local Preview Mode, or configure Supabase in .env.local.</Empty>
+      </div>
+    );
+  }
   const { data, error } = await db().from("opportunities")
     .select("id,opportunity_code,title,classification,stage,project_type,proposed_capacity,capacity_unit,lead_id,customer_id,leads!opportunities_lead_id_fkey(is_archived)")
     .order("updated_at", { ascending: false }).limit(1000);

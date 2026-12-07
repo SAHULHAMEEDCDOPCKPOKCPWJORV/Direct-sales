@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { hasPermission, mapLegacyRole, ROLES } from "./rbac";
-import { SESSION_COOKIE, verifySession, type Session } from "./session";
+import { isLocalPreview, SESSION_COOKIE, verifySession, type Session } from "./session";
 import { db, isSupabaseConfigured } from "./supabase";
 import type { CrmUser, ModuleName, PermissionAction } from "./swelect-types";
 
@@ -20,7 +20,29 @@ export async function requireSession(): Promise<Session> {
 
 export async function getCurrentCrmUser(): Promise<CrmUser | null> {
   const session = await getSession();
-  if (!session || !isSupabaseConfigured()) return null;
+  if (!session) return null;
+
+  if (isLocalPreview() && session.mode === "preview") {
+    const now = new Date().toISOString();
+    return {
+      id: session.userId || "local-super-admin",
+      emp_code: "EMP-LOCAL",
+      full_name: session.name,
+      email: session.email,
+      phone: "",
+      role: "Super Admin",
+      role_code: "SUPER_ADMIN",
+      role_name: "Super Admin",
+      department: "Administration",
+      designation: "Super Admin",
+      region: "Corporate HQ",
+      status: "Active",
+      created_at: now,
+      updated_at: now,
+    };
+  }
+
+  if (!isSupabaseConfigured()) return null;
 
   const { data } = await db()
     .from("employees")
