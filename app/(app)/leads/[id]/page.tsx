@@ -35,7 +35,16 @@ export default async function LeadView({ params }: { params: Promise<{ id: strin
             <Field label="Lead ID" value={<span className="font-mono">{lead.lead_code}</span>} />
             <Field label="Contact Person" value={lead.contact_person} />
             <Field label="Contact Number" value={lead.contact_number} />
-            <Field label="Email" value={lead.email} />
+            <Field
+              label="Email"
+              value={
+                lead.email ? (
+                  <a href={`mailto:${lead.email}`} className="text-blue-700 hover:underline">
+                    {lead.email}
+                  </a>
+                ) : undefined
+              }
+            />
             <Field label="Company Type" value={lead.company_type} />
             <Field label="Lead Source" value={lead.lead_source} />
             <Field label="Project Type" value={lead.project_type} />

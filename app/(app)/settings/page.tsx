@@ -151,7 +151,7 @@ export default function SettingsPage() {
             <CrmField label="Outbound Notification Sender Email">
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input type="email" disabled={!canEdit} className={`${crmInputCls} pl-9`} placeholder="Configured corporate sender address" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} />
+                <input type="email" disabled={!canEdit} className={`${crmInputCls} pl-9`} placeholder="crm@swelectes.com" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} />
               </div>
             </CrmField>
             {canEdit && (

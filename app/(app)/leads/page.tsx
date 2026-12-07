@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRightLeft, Edit3, FileSpreadsheet, PhoneCall, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, Edit3, FileSpreadsheet, Mail, PhoneCall, Plus, Trash2, Upload } from "lucide-react";
 import { useSwelect } from "@/components/SwelectContext";
 import {
   CrmAttachmentManager,
@@ -64,6 +64,22 @@ export default function LeadsPage() {
     remarks: "",
     next_follow_up_date: "",
   });
+  const [emailForm, setEmailForm] = useState({
+    to: "",
+    subject: "",
+    message: "",
+  });
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  useEffect(() => {
+    if (selected) {
+      setEmailForm({
+        to: selected.email || "",
+        subject: `SWELECT Energy Systems Limited — Solar Enquiry (${selected.lead_code})`,
+        message: `Dear ${selected.contact_person || selected.company_name},\n\nThank you for connecting with SWELECT Energy Systems Limited regarding your ${selected.project_type} solar requirement (${selected.required_capacity_mw} MWp).\n\nRegards,\n${user?.full_name || "SWELECT Direct Sales"}`,
+      });
+    }
+  }, [selected, user]);
 
   useEffect(() => {
     if (drillFilter.status) {
@@ -195,6 +211,34 @@ export default function LeadsPage() {
     }
   }
 
+  async function handleSendEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setSendingEmail(true);
+    try {
+      const res = await fetch(`/api/leads/${selected.id}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(emailForm),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to send email");
+      if (json.deliveryMode === "sent") {
+        notifyToast("success", `Email sent directly to ${json.to}`);
+      } else {
+        notifyToast("success", `Email logged — opening mail composer for ${json.to}`);
+        if (json.mailtoUrl) {
+          window.location.href = json.mailtoUrl;
+        }
+      }
+      await refresh();
+    } catch (err) {
+      notifyToast("error", err instanceof Error ? err.message : "Failed to send email");
+    } finally {
+      setSendingEmail(false);
+    }
+  }
+
   const columns: DataColumn<CrmLead>[] = [
     {
       key: "code",
@@ -264,6 +308,11 @@ export default function LeadsPage() {
       label: "Actions",
       render: (r) => (
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {r.email && (
+            <button type="button" onClick={() => setSelected(r)} className="rounded-lg p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-700" title={`Email ${r.email}`}>
+              <Mail className="h-3.5 w-3.5" />
+            </button>
+          )}
           {can("leads", "edit") && (
             <button type="button" onClick={() => openEdit(r)} className="rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-700" title="Edit">
               <Edit3 className="h-3.5 w-3.5" />
@@ -508,7 +557,7 @@ export default function LeadsPage() {
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
               <div><span className="text-slate-400">Contact:</span> <strong>{selected.contact_person}</strong></div>
               <div><span className="text-slate-400">Mobile:</span> <strong>{selected.contact_number}</strong></div>
-              <div><span className="text-slate-400">Email:</span> <strong>{selected.email}</strong></div>
+              <div><span className="text-slate-400">Email:</span> {selected.email ? <a href={`mailto:${selected.email}`} className="font-semibold text-blue-700 hover:underline">{selected.email}</a> : <strong>—</strong>}</div>
               <div><span className="text-slate-400">Source:</span> <strong>{selected.lead_source}</strong></div>
               <div><span className="text-slate-400">Sales Exec:</span> <strong>{userName(selected.handling_incharge_id)}</strong></div>
               <div><span className="text-slate-400">Follow-up:</span> <strong>{formatDate(selected.next_follow_up_date)}</strong></div>
@@ -530,6 +579,53 @@ export default function LeadsPage() {
                   <input type="date" className={crmInputCls} value={callForm.next_follow_up_date || todayISO()} onChange={(e) => setCallForm({ ...callForm, next_follow_up_date: e.target.value })} />
                 </div>
                 <button type="submit" className="rounded-lg bg-navy-900 px-3.5 py-1.5 text-xs font-semibold text-white">Save Call Log</button>
+              </form>
+            )}
+
+            {can("calls", "create") && (
+              <form onSubmit={handleSendEmail} className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                    <Mail className="h-4 w-4 text-amber-600" />
+                    Send Email to Lead
+                  </div>
+                  {selected.email && (
+                    <a
+                      href={`mailto:${encodeURIComponent(selected.email)}?subject=${encodeURIComponent(emailForm.subject)}&body=${encodeURIComponent(emailForm.message)}`}
+                      className="text-[11px] font-semibold text-blue-700 hover:underline"
+                    >
+                      Open in Mail App →
+                    </a>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <input
+                    type="email"
+                    required
+                    placeholder="Lead email address..."
+                    className={crmInputCls}
+                    value={emailForm.to}
+                    onChange={(e) => setEmailForm({ ...emailForm, to: e.target.value })}
+                  />
+                  <input
+                    required
+                    placeholder="Email subject..."
+                    className={crmInputCls}
+                    value={emailForm.subject}
+                    onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })}
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Write message to send to this lead..."
+                  className={crmInputCls}
+                  value={emailForm.message}
+                  onChange={(e) => setEmailForm({ ...emailForm, message: e.target.value })}
+                />
+                <button type="submit" disabled={sendingEmail} className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-navy-950 hover:bg-amber-400 disabled:opacity-60">
+                  {sendingEmail ? "Sending..." : "Send & Log Email"}
+                </button>
               </form>
             )}
 

@@ -137,7 +137,7 @@ export default function EmployeesPage() {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CrmField label="Full Name" required><input required className={crmInputCls} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></CrmField>
-            <CrmField label="Email" required><input type="email" required disabled={Boolean(editing)} className={crmInputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></CrmField>
+            <CrmField label="Corporate Email" required hint="Use @swelectes.com corporate account"><input type="email" required disabled={Boolean(editing)} placeholder="name@swelectes.com" className={crmInputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></CrmField>
             {!editing && (
               <CrmField label="Initial Login Password" hint="Min 8 chars — provisions Supabase Auth login">
                 <input type="password" minLength={8} className={crmInputCls} placeholder="Leave blank if Auth user already exists" value={form.password || ""} onChange={(e) => setForm({ ...form, password: e.target.value })} />

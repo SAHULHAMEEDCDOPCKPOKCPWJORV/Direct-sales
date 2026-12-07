@@ -91,7 +91,7 @@ export function ResetForm() {
                 value={manualEmail}
                 onChange={(e) => setManualEmail(e.target.value)}
                 className="input"
-                placeholder="Enter your corporate email"
+                placeholder="name@swelectes.com"
               />
             </div>
             <div>
@@ -185,7 +185,7 @@ export function ResetForm() {
         value={manualEmail}
         onChange={(e) => setManualEmail(e.target.value)}
         className="input"
-        placeholder="Enter your corporate email"
+        placeholder="name@swelectes.com"
       />
       {reqState.error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

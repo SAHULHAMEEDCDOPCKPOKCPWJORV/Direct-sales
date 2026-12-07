@@ -24,7 +24,7 @@ export function LoginForm({ next }: { next: string }) {
           required
           defaultValue={state.email || ""}
           className="input"
-          placeholder="Enter your corporate email"
+          placeholder="name@swelectes.com"
         />
       </div>
       <div>
