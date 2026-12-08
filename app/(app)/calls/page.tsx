@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Calendar as CalendarIcon, CheckCircle2, PhoneCall, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, CheckCircle2, Mail, PhoneCall, Plus } from "lucide-react";
 import { useSwelect } from "@/components/SwelectContext";
 import {
   CrmBadge,
@@ -24,9 +24,19 @@ export default function CallsActivitiesPage() {
   const [empFilter, setEmpFilter] = useState("ALL");
   const [callModal, setCallModal] = useState(false);
   const [actModal, setActModal] = useState(false);
+  const [emailModal, setEmailModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [callForm, setCallForm] = useState<Partial<CrmCall>>({ call_date: todayISO(), call_time: "10:30", call_outcome: "Call Picked" });
   const [actForm, setActForm] = useState<Partial<CrmActivity>>({ activity_type: "Follow-ups", due_date: todayISO(), priority: "Medium", status: "Pending" });
+  const [emailForm, setEmailForm] = useState<{ to: string; cc: string; subject: string; message: string; customer_id: string; lead_id: string; deal_id: string }>({
+    to: "",
+    cc: "",
+    subject: "",
+    message: "",
+    customer_id: "",
+    lead_id: "",
+    deal_id: "",
+  });
 
   useEffect(() => {
     if (drillFilter.tab) {
@@ -97,6 +107,39 @@ export default function CallsActivitiesPage() {
     }
   }
 
+  async function sendEmail(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const cust = data?.customers.find((c) => c.id === emailForm.customer_id);
+      const res = await fetch("/api/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          to: emailForm.to,
+          cc: emailForm.cc || undefined,
+          subject: emailForm.subject,
+          message: emailForm.message,
+          customer_id: emailForm.customer_id || undefined,
+          lead_id: emailForm.lead_id || undefined,
+          deal_id: emailForm.deal_id || undefined,
+          customer_name: cust?.company_name,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Email dispatch failed");
+      notifyToast("success", `Email sent to ${emailForm.to} and logged to timeline.`);
+      setEmailModal(false);
+      setEmailForm({ to: "", cc: "", subject: "", message: "", customer_id: "", lead_id: "", deal_id: "" });
+      await refresh();
+    } catch (err) {
+      notifyToast("error", err instanceof Error ? err.message : "Email dispatch failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function markComplete(act: CrmActivity) {
     const res = await fetch(`/api/crm/activities/${act.id}`, {
       method: "PATCH",
@@ -155,6 +198,9 @@ export default function CallsActivitiesPage() {
             <>
               <button type="button" onClick={() => { setCallForm({ call_date: todayISO(), call_time: "10:30", call_outcome: "Call Picked", assigned_employee: user?.id }); setCallModal(true); }} className="btn-secondary text-xs">
                 <PhoneCall className="h-3.5 w-3.5 text-blue-700" />Log Call
+              </button>
+              <button type="button" onClick={() => setEmailModal(true)} className="btn-secondary text-xs">
+                <Mail className="h-3.5 w-3.5 text-emerald-700" />Send Email
               </button>
               <button type="button" onClick={() => { setActForm({ activity_type: "Follow-ups", due_date: todayISO(), priority: "Medium", status: "Pending", assigned_employee: user?.id }); setActModal(true); }} className="btn-primary text-xs">
                 <Plus className="h-4 w-4" />Schedule Activity
@@ -262,6 +308,70 @@ export default function CallsActivitiesPage() {
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
             <button type="button" onClick={() => setActModal(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-sm">Cancel</button>
             <button type="submit" disabled={saving} className="btn-primary">{saving ? "Saving..." : "Save Activity"}</button>
+          </div>
+        </form>
+      </CrmModal>
+
+      <CrmModal open={emailModal} onClose={() => setEmailModal(false)} title="Send Customer / Deal Email" size="lg">
+        <form onSubmit={sendEmail} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <CrmField label="Related Lead (auto-fills email)">
+              <select
+                className={crmInputCls}
+                value={emailForm.lead_id}
+                onChange={(e) => {
+                  const ld = data.leads.find((l) => l.id === e.target.value);
+                  setEmailForm({
+                    ...emailForm,
+                    lead_id: e.target.value,
+                    to: ld?.email || emailForm.to,
+                    subject: emailForm.subject || (ld ? `Follow-up: ${ld.lead_name || ld.company_name}` : ""),
+                  });
+                }}
+              >
+                <option value="">-- Optional Lead --</option>
+                {data.leads.map((l) => (
+                  <option key={l.id} value={l.id}>{l.lead_code} · {l.company_name}</option>
+                ))}
+              </select>
+            </CrmField>
+            <CrmField label="Related Account">
+              <select
+                className={crmInputCls}
+                value={emailForm.customer_id}
+                onChange={(e) => {
+                  const cus = data.customers.find((c) => c.id === e.target.value);
+                  setEmailForm({
+                    ...emailForm,
+                    customer_id: e.target.value,
+                    to: cus?.email || emailForm.to,
+                  });
+                }}
+              >
+                <option value="">-- Optional Account --</option>
+                {data.customers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.customer_code} · {c.company_name}</option>
+                ))}
+              </select>
+            </CrmField>
+            <CrmField label="To Email(s)" required>
+              <input required type="text" className={crmInputCls} placeholder="recipient@company.com (comma separated)" value={emailForm.to} onChange={(e) => setEmailForm({ ...emailForm, to: e.target.value })} />
+            </CrmField>
+            <CrmField label="CC (optional)">
+              <input type="text" className={crmInputCls} placeholder="cc@company.com" value={emailForm.cc} onChange={(e) => setEmailForm({ ...emailForm, cc: e.target.value })} />
+            </CrmField>
+          </div>
+          <CrmField label="Subject" required>
+            <input required className={crmInputCls} value={emailForm.subject} onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })} />
+          </CrmField>
+          <CrmField label="Message" required>
+            <textarea required rows={5} className={crmInputCls} value={emailForm.message} onChange={(e) => setEmailForm({ ...emailForm, message: e.target.value })} />
+          </CrmField>
+          <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
+            <button type="button" onClick={() => setEmailModal(false)} className="rounded-lg bg-slate-100 px-4 py-2 text-sm">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              <Mail className="h-4 w-4" />{saving ? "Sending..." : "Send Email"}
+            </button>
           </div>
         </form>
       </CrmModal>

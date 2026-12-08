@@ -1,3 +1,5 @@
+import type { StoredEmailSettings } from "./mailer";
+
 export interface SwelectSystemSettings {
   company_profile: {
     companyName: string;
@@ -11,11 +13,7 @@ export interface SwelectSystemSettings {
     status: string;
     companyCode: string;
   };
-  email_notifications: {
-    provider: string;
-    status: string;
-    fromAddress: string;
-  };
+  email_notifications: StoredEmailSettings;
   workflow_rules: {
     id: string;
     name: string;
@@ -40,9 +38,10 @@ export function getDefaultSystemSettings(): SwelectSystemSettings {
       companyCode: "",
     },
     email_notifications: {
-      provider: "SMTP / Resend",
+      provider: process.env.SMTP_HOST ? "smtp" : process.env.RESEND_API_KEY ? "resend" : "none",
+      enabled: true,
       status: process.env.SMTP_HOST || process.env.RESEND_API_KEY ? "Configured" : "Not Configured",
-      fromAddress: "",
+      fromAddress: process.env.SMTP_FROM || process.env.MAIL_FROM || process.env.EMAIL_FROM || "",
     },
     workflow_rules: [
       { id: "wf-1", name: "Lead Created → Assign & Notify", trigger: "New Lead Created", action: "Notify Sales Executive & create Follow-up", enabled: true },

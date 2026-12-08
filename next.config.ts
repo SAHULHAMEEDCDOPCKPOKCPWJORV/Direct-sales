@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["exceljs"],
+  serverExternalPackages: ["exceljs", "nodemailer"],
   experimental: {
     serverActions: { bodySizeLimit: "6mb" },
   },

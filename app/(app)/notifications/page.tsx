@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Bell, CheckCheck, Mail, MailWarning } from "lucide-react";
+import Link from "next/link";
+import { Bell, CheckCheck, CheckCircle2, Mail, MailWarning, RefreshCw, Settings } from "lucide-react";
 import { useSwelect } from "@/components/SwelectContext";
 import { CrmBadge, CrmPageHeader } from "@/components/SwelectUi";
 import { formatDateTime } from "@/lib/swelect-utils";
@@ -9,6 +10,7 @@ import { formatDateTime } from "@/lib/swelect-utils";
 export default function NotificationsPage() {
   const { data, refresh, notifyToast, navigateWithFilter } = useSwelect();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const items = useMemo(() => {
     if (!data) return [];
@@ -43,7 +45,30 @@ export default function NotificationsPage() {
     }
   }
 
-  const emailStatus = data.settings?.email_notifications?.status || "SMTP / Resend Not Configured";
+  async function retryEmail(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    setRetryingId(id);
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, retryEmail: true }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        notifyToast("success", "Notification email sent.");
+      } else {
+        notifyToast("error", json.error || json.email_status || "Email dispatch failed.");
+      }
+      await refresh();
+    } finally {
+      setRetryingId(null);
+    }
+  }
+
+  const mailCfg = data.settings?.email_notifications;
+  const emailConnected = Boolean(mailCfg?.configured && mailCfg?.enabled !== false);
+  const emailStatus = mailCfg?.status || "SMTP / Resend Not Configured";
 
   return (
     <div className="space-y-4">
@@ -62,12 +87,23 @@ export default function NotificationsPage() {
         }
       />
 
-      <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
+      <div className={`card flex flex-wrap items-center justify-between gap-3 p-4 text-xs ${emailConnected ? "border-emerald-200 bg-emerald-50/40" : "border-amber-200 bg-amber-50/40"}`}>
         <div className="flex items-center gap-2.5">
-          <MailWarning className="h-4 w-4 text-amber-600" />
-          <span><strong>Email Notification Delivery:</strong> {emailStatus}</span>
+          {emailConnected ? (
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          ) : (
+            <MailWarning className="h-4 w-4 text-amber-600" />
+          )}
+          <div>
+            <span><strong>Email Notification Delivery:</strong> {emailStatus}</span>
+            {mailCfg?.fromAddress ? (
+              <span className="ml-2 text-slate-500">From: <code>{mailCfg.fromAddress}</code></span>
+            ) : null}
+          </div>
         </div>
-        <span className="text-slate-500">Set <code>SMTP_HOST</code> or <code>RESEND_API_KEY</code> to enable outbound emails.</span>
+        <Link href="/settings?tab=mail" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-navy-900 hover:bg-slate-50">
+          <Settings className="h-3.5 w-3.5" />{emailConnected ? "Manage Mail Config" : "Connect Mail Now →"}
+        </Link>
       </div>
 
       <div className="card divide-y divide-slate-100">
@@ -95,9 +131,20 @@ export default function NotificationsPage() {
                   <CrmBadge status={n.event_type} />
                 </div>
                 <p className="text-xs text-slate-600">{n.message}</p>
-                <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
                   <span>{formatDateTime(n.created_at)}</span>
                   <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />Email: {n.email_status}</span>
+                  {emailConnected && n.email_status !== "Sent" && (
+                    <button
+                      type="button"
+                      disabled={retryingId === n.id}
+                      onClick={(e) => retryEmail(e, n.id)}
+                      className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${retryingId === n.id ? "animate-spin" : ""}`} />
+                      {retryingId === n.id ? "Sending..." : "Retry Email"}
+                    </button>
+                  )}
                 </div>
               </div>
               {n.related_module && <span className="shrink-0 text-xs font-semibold text-blue-700">Open {n.related_module.replace("_", " ")} →</span>}

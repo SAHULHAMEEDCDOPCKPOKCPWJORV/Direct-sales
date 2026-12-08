@@ -6,6 +6,12 @@ import { isLocalPreview } from "./session";
 import { db, isSupabaseConfigured } from "./supabase";
 import { getDefaultSystemSettings } from "./swelect-seed";
 import {
+  sanitizeEmailSettingsForClient,
+  sendCrmEmail,
+  type StoredEmailSettings,
+} from "./mailer";
+import { readPreviewStore } from "./local-preview-store";
+import {
   previewConvertLead,
   previewCreateRecord,
   previewDeleteRecord,
@@ -72,6 +78,21 @@ function ensureDb() {
   return db();
 }
 
+export async function loadStoredEmailSettings(): Promise<StoredEmailSettings | null> {
+  if (isSupabaseConfigured()) {
+    const { data } = await db()
+      .from("system_settings")
+      .select("value")
+      .eq("key", "email_notifications")
+      .maybeSingle();
+    return (data?.value as StoredEmailSettings | undefined) || null;
+  }
+  if (isLocalPreview()) {
+    return readPreviewStore().settings?.email_notifications || null;
+  }
+  return null;
+}
+
 export async function addNotification(params: {
   user_id?: string | null;
   target_role?: RoleCode | null;
@@ -81,7 +102,40 @@ export async function addNotification(params: {
   related_module?: string;
   related_id?: string;
 }) {
-  const emailConfigured = Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
+  let emailStatus = "Skipped (Mail Not Configured)";
+  try {
+    const mailSettings = await loadStoredEmailSettings();
+    const { data: emps } = await ensureDb()
+      .from("employees")
+      .select("id,email,role,role_code,status")
+      .eq("status", "Active");
+    const recipients = Array.from(
+      new Set(
+        (emps || [])
+          .filter(
+            (e) =>
+              (params.user_id && e.id === params.user_id) ||
+              (params.target_role && mapLegacyRole(e.role, e.role_code) === params.target_role)
+          )
+          .map((e) => String(e.email || "").trim())
+          .filter((e) => e.includes("@"))
+      )
+    );
+    const delivery = await sendCrmEmail({
+      to: recipients,
+      subject: `[SWELECT CRM] ${params.title}`,
+      title: params.title,
+      text: params.message,
+      meta: params.related_module
+        ? `Module: ${params.related_module}${params.related_id ? ` · Record ID: ${params.related_id}` : ""}`
+        : undefined,
+      settingsOverride: mailSettings,
+    });
+    emailStatus = delivery.status;
+  } catch (err) {
+    emailStatus = `Failed (${err instanceof Error ? err.message.slice(0, 80) : "Mail Error"})`;
+  }
+
   const record = {
     id: randomUUID(),
     user_id: params.user_id || null,
@@ -92,7 +146,7 @@ export async function addNotification(params: {
     related_module: params.related_module || null,
     related_id: params.related_id || null,
     channel: "both",
-    email_status: emailConfigured ? "Pending" : "Skipped (SMTP Not Configured)",
+    email_status: emailStatus,
     is_read: false,
     created_at: new Date().toISOString(),
   };
@@ -299,10 +353,10 @@ export async function getCrmSnapshot(user: CrmUser) {
       ...defaults.sap_integration,
       ...((dbSettings.sap_integration as Record<string, unknown>) || {}),
     },
-    email_notifications: {
+    email_notifications: sanitizeEmailSettingsForClient({
       ...defaults.email_notifications,
-      ...((dbSettings.email_notifications as Record<string, unknown>) || {}),
-    },
+      ...((dbSettings.email_notifications as Partial<StoredEmailSettings>) || {}),
+    }),
     workflow_rules: Array.isArray(dbSettings.workflow_rules)
       ? dbSettings.workflow_rules
       : defaults.workflow_rules,

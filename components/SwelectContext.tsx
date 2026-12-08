@@ -69,8 +69,20 @@ export interface SwelectSnapshot {
     };
     email_notifications?: {
       provider: string;
+      configured?: boolean;
+      enabled?: boolean;
+      source?: "env" | "settings" | "none";
       status: string;
       fromAddress: string;
+      fromName?: string;
+      smtpHost?: string;
+      smtpPort?: number;
+      smtpSecure?: boolean;
+      smtpUser?: string;
+      hasPassword?: boolean;
+      hasApiKey?: boolean;
+      lastVerifiedAt?: string;
+      lastError?: string;
     };
     workflow_rules?: {
       id: string;

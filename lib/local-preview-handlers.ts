@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DEAL_TRANSITIONS, PROJECT_TEMPLATES } from "./swelect-constants";
 import { isManagementRole } from "./rbac";
+import { sanitizeEmailSettingsForClient } from "./mailer";
 import {
   nextPreviewCode,
   readPreviewStore,
@@ -157,7 +158,10 @@ export function previewGetSnapshot(user: CrmUser) {
     attachments: store.attachments.filter((a) => !a.deleted_at),
     workflow_logs: store.workflow_logs,
     activity_log: store.activity_log,
-    settings: store.settings,
+    settings: {
+      ...store.settings,
+      email_notifications: sanitizeEmailSettingsForClient(store.settings.email_notifications),
+    },
   };
 }
 

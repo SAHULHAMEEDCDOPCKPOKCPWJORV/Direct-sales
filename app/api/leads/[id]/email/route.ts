@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/auth";
 import { isLocalPreview } from "@/lib/session";
 import { db, isSupabaseConfigured } from "@/lib/supabase";
-import { addAuditLog } from "@/lib/swelect-store";
+import { resolveEffectiveMailConfig, sendCrmEmail } from "@/lib/mailer";
+import { addAuditLog, loadStoredEmailSettings } from "@/lib/swelect-store";
 import { previewAddAuditLog } from "@/lib/local-preview-handlers";
 import { readPreviewStore, writePreviewStore } from "@/lib/local-preview-store";
 import { isValidEmail, isUuid } from "@/lib/validation";
@@ -49,6 +50,27 @@ export async function POST(
       }
       leadCode = lead.lead_code;
       companyName = lead.company_name;
+      const storedMail = await loadStoredEmailSettings();
+      const mailCfg = resolveEffectiveMailConfig(storedMail);
+      let deliveryMode: "sent" | "mailto" = "mailto";
+      if (mailCfg.enabled && mailCfg.configured) {
+        const delivery = await sendCrmEmail({
+          to: leadEmail,
+          subject: subjectInput,
+          title: subjectInput,
+          text: messageInput,
+          meta: `Lead ${leadCode} · ${companyName} · Sent by ${auth.user.full_name}`,
+          settingsOverride: storedMail,
+        });
+        if (!delivery.ok) {
+          return NextResponse.json(
+            { error: delivery.error || delivery.status },
+            { status: 502 }
+          );
+        }
+        deliveryMode = "sent";
+      }
+
       const now = new Date().toISOString();
       store.activities.unshift({
         id: crypto.randomUUID(),
@@ -69,11 +91,11 @@ export async function POST(
         module: "leads",
         record_id: lead.id,
         action: "EMAIL",
-        summary: `Prepared email to ${leadEmail} (${lead.lead_code})`,
+        summary: `${deliveryMode === "sent" ? "Sent email" : "Prepared mailto draft"} to ${leadEmail} (${lead.lead_code})`,
       });
       writePreviewStore(store);
       const mailtoUrl = `mailto:${encodeURIComponent(leadEmail)}?subject=${encodeURIComponent(subjectInput)}&body=${encodeURIComponent(messageInput)}`;
-      return NextResponse.json({ ok: true, deliveryMode: "mailto", to: leadEmail, mailtoUrl });
+      return NextResponse.json({ ok: true, deliveryMode, to: leadEmail, mailtoUrl });
     }
 
     if (!isUuid(id)) {
@@ -103,43 +125,21 @@ export async function POST(
     customerId = lead.customer_id ?? null;
 
     let deliveryMode: "sent" | "mailto" = "mailto";
-    let fromAddress = process.env.EMAIL_FROM || "";
+    const storedMail = await loadStoredEmailSettings();
+    const mailCfg = resolveEffectiveMailConfig(storedMail);
 
-    const { data: emailSetting } = await client
-      .from("system_settings")
-      .select("value")
-      .eq("key", "email_notifications")
-      .maybeSingle();
-
-    const configuredFrom =
-      emailSetting?.value && typeof emailSetting.value === "object"
-        ? String((emailSetting.value as { fromAddress?: string }).fromAddress || "").trim()
-        : "";
-    if (configuredFrom && isValidEmail(configuredFrom)) {
-      fromAddress = configuredFrom;
-    }
-
-    const resendKey = process.env.RESEND_API_KEY;
-    if (resendKey) {
-      const sender = fromAddress || "SWELECT CRM <onboarding@resend.dev>";
-      const sendRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: sender,
-          to: [leadEmail],
-          reply_to: isValidEmail(auth.user.email) ? auth.user.email : undefined,
-          subject: subjectInput,
-          text: messageInput,
-        }),
+    if (mailCfg.enabled && mailCfg.configured) {
+      const delivery = await sendCrmEmail({
+        to: leadEmail,
+        subject: subjectInput,
+        title: subjectInput,
+        text: messageInput,
+        meta: `Lead ${leadCode} · ${companyName} · Sent by ${auth.user.full_name}`,
+        settingsOverride: storedMail,
       });
-      if (!sendRes.ok) {
-        const errText = await sendRes.text();
+      if (!delivery.ok) {
         return NextResponse.json(
-          { error: `Email dispatch failed: ${errText.slice(0, 200)}` },
+          { error: `Email dispatch failed: ${delivery.error || delivery.status}` },
           { status: 502 }
         );
       }
