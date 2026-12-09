@@ -1,15 +1,18 @@
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { isLocalPreview } from "@/lib/session";
+import Link from "next/link";
+import { needsFirstAdmin } from "@/app/setup/actions";
 import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; setup?: string }>;
 }) {
-  const { next = "/dashboard" } = await searchParams;
+  const { next = "/dashboard", setup } = await searchParams;
   const preview = isLocalPreview();
+  const firstRun = !preview && (await needsFirstAdmin());
 
   return (
     <main className="flex min-h-screen flex-col lg:flex-row">
@@ -76,6 +79,19 @@ export default async function LoginPage({
                 : "Authenticate with your Supabase corporate credentials registered by your administrator."}
             </p>
           </div>
+          {setup === "done" && (
+            <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              Super Admin account created. Sign in with the email and password you just set.
+            </p>
+          )}
+          {firstRun && (
+            <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              No accounts exist yet.{" "}
+              <Link href="/setup" className="font-semibold text-blue-700 underline">
+                Create the first Super Admin
+              </Link>
+            </div>
+          )}
           <LoginForm next={next} />
         </div>
       </div>
