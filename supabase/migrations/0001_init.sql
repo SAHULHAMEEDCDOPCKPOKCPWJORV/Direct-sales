@@ -361,10 +361,3 @@ alter function public.leads_after_update()               set search_path = publi
 alter function public.convert_lead(uuid,text,text,text,text) set search_path = public, pg_temp;
 alter function public.partners_before_insert()           set search_path = public, pg_temp;
 alter function public.module_records_before_insert()     set search_path = public, pg_temp;
-insert into public.employees(full_name, email, phone, department, designation, role) values
-  ('Arun Kumar',      'arun.kumar@example.com',   '9840000001', 'Sales',       'Sales Manager',        'Manager'),
-  ('Priya Raman',     'priya.raman@example.com',  '9840000002', 'Sales',       'Senior Sales Engineer','Employee'),
-  ('Karthik Selvam',  'karthik.s@example.com',    '9840000003', 'Business Development', 'BD Executive','Employee'),
-  ('Meena Sundar',    'meena.sundar@example.com', '9840000004', 'Channel Sales','Channel Manager',     'Manager'),
-  ('Vignesh Babu',    'vignesh.b@example.com',    '9840000005', 'Projects',    'Project Engineer',     'Employee')
-on conflict (email) do nothing;
